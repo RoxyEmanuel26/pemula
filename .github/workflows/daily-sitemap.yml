@@ -1,9 +1,9 @@
-name: Weekly SEO catalog & sitemap refresh
+name: Scheduled SEO catalog & sitemap refresh (every 2 days)
 
 on:
   schedule:
-    # Runs once per week (every Monday = 4 deploys/month) to keep CDN caches hot & Deployment Storage tiny
-    - cron: "15 5 * * 1"
+    # Runs every 2 days at 05:15 UTC (12:15 WIB) — balanced SEO freshness & ultra-light Vercel deploys
+    - cron: "15 5 */2 * *"
   workflow_dispatch:
 
 permissions:
@@ -37,9 +37,10 @@ jobs:
           GEMINI_MODEL: gemini-3.5-flash-lite
           GEMINI_FALLBACK_MODEL: gemini-3.1-flash-lite
           GEMINI_BATCH_SIZE: 6
-          GEMINI_CONCURRENCY: 2
+          GEMINI_CONCURRENCY: 1
+          GEMINI_RATE_LIMIT_DELAY_MS: 6000
           GEMINI_TIMEOUT_MS: 50000
-        run: node scripts/seo-enrich.mjs --limit 400
+        run: node scripts/seo-enrich.mjs --limit 300
 
       - name: Prune deleted/404 upstream videos from enriched sitemap pool (rolling check)
         run: node scripts/prune-dead-videos.mjs --batch 500

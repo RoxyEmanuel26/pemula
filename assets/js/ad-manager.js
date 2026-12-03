@@ -68,7 +68,6 @@
         iframe.style.cssText = 'width:' + width + 'px; height:' + height + 'px; max-width:100%; border:none; overflow:hidden; display:block;';
         iframe.src = '/ad-wrapper?key=' + encodeURIComponent(key) + '&width=' + width + '&height=' + height + '&format=iframe&v=206';
         iframe.title = 'Advertisement';
-        iframe.loading = 'lazy';
         container.appendChild(iframe);
         kLog('Loaded banner ' + key + ' (' + width + 'x' + height + ') in #' + containerId);
     }
@@ -107,7 +106,7 @@
                 }
             });
         }, {
-            rootMargin: '200px 0px', // Load 200px before coming into view
+            rootMargin: '250px 0px', // Load 250px before entering viewport for maximum viewability & impressions
             threshold: 0.01
         });
 
@@ -216,10 +215,10 @@
         injectExternalScripts();
     }
 
-    if (document.readyState === 'complete') {
-        init();
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
     } else {
-        window.addEventListener('load', init);
+        init();
     }
 
 })();

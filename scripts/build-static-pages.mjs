@@ -155,7 +155,7 @@ async function main() {
       lang: 'en',
       title: page.title,
       description: page.description,
-      canonicalUrl,
+      canonicalUrl: page.file === '404.html' ? null : canonicalUrl,
       robots: page.robots,
       schemas: [createBreadcrumbSchema([{ name: 'Home', url: '/' }, { name: page.h1, url: page.url }])],
       showHeaderAd: false,

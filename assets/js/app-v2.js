@@ -836,6 +836,13 @@
 
   // ─── INIT ───
   function init() {
+    if (window.location.pathname === '/' && window.location.search) {
+      const legacyQ = (new URLSearchParams(window.location.search).get('q') || '').trim();
+      if (legacyQ) {
+        window.location.replace(`/search?q=${encodeURIComponent(legacyQ)}`);
+        return;
+      }
+    }
     enforceDarkMode();
     initLangDropdown();
     initSearch();

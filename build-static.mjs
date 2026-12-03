@@ -377,25 +377,30 @@ function buildCloudflareHeaders() {
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), accelerometer=(), gyroscope=(), magnetometer=(), interest-cohort=()
 
 /assets/*
+  ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
   X-Content-Type-Options: nosniff
 
 /sitemap*.xml
+  ! Cache-Control
   Content-Type: application/xml; charset=utf-8
   Cache-Control: public, max-age=3600, s-maxage=21600, must-revalidate
   X-Content-Type-Options: nosniff
 
 /sitemaps/*
+  ! Cache-Control
   Content-Type: application/xml; charset=utf-8
   Cache-Control: public, max-age=3600, s-maxage=21600, must-revalidate
   X-Content-Type-Options: nosniff
 
 /feed.xml
+  ! Cache-Control
   Content-Type: application/rss+xml; charset=utf-8
   Cache-Control: public, max-age=3600, s-maxage=21600, must-revalidate
   X-Content-Type-Options: nosniff
 
 /robots.txt
+  ! Cache-Control
   Content-Type: text/plain; charset=utf-8
   Cache-Control: public, max-age=3600, s-maxage=86400, must-revalidate
 
@@ -415,9 +420,13 @@ function buildCloudflareHeaders() {
   X-Robots-Tag: noindex, follow
 
 /ad-wrapper
+  ! Cache-Control
+  Cache-Control: public, max-age=3600, s-maxage=86400
   X-Robots-Tag: noindex, nofollow
 
 /ad-wrapper.html
+  ! Cache-Control
+  Cache-Control: public, max-age=3600, s-maxage=86400
   X-Robots-Tag: noindex, nofollow
 `;
 }

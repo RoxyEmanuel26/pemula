@@ -53,10 +53,11 @@
                 'params': {}
             };
 
-            // Buat elemen script invoke.js secara dinamis
+            // Buat elemen script Adsterra secara dinamis
             var s = document.createElement('script');
             s.type = 'text/javascript';
-            s.src = 'https://biomanos.org/22/' + key;
+            s.setAttribute('data-cfasync', 'false');
+            s.src = 'https://carwheelcn.com/22/' + key;
             
             s.onload = function() {
                 // Tunggu sebentar lalu cek apakah elemen ad terbentuk

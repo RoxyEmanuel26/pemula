@@ -31,8 +31,8 @@
 
         // External Scripts
         scripts: {
-            popunder: ['https://benchform.org/1/c47178ac0d23a0bd87322accefde9fc7'],
-            socialbar: ['https://biomanos.org/14/88d720634f18389c613c9ccab28cea5f'],
+            popunder: ['https://sufae.com/1/c47178ac0d23a0bd87322accefde9fc7'],
+            socialbar: ['https://carwheelcn.com/14/88d720634f18389c613c9ccab28cea5f'],
             monetag: 'https://al5sm.com/tag.min.js'
         }
     };
@@ -66,7 +66,7 @@
 
         const iframe = document.createElement('iframe');
         iframe.style.cssText = 'width:' + width + 'px; height:' + height + 'px; max-width:100%; border:none; overflow:hidden; display:block;';
-        iframe.src = '/ad-wrapper.html?key=' + encodeURIComponent(key) + '&width=' + width + '&height=' + height + '&format=iframe';
+        iframe.src = '/ad-wrapper?key=' + encodeURIComponent(key) + '&width=' + width + '&height=' + height + '&format=iframe&v=206';
         iframe.title = 'Advertisement';
         iframe.loading = 'lazy';
         container.appendChild(iframe);

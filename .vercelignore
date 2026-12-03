@@ -1,14 +1,14 @@
-graphify-out/
-data/sitemap-state.json
-data/enriched-videos.json
-data/enriched-runtime.json
-data/enrich-quota-state.json
-scripts/
-.github/
+# Exclude heavy non-build data, docs, scripts & local caches from Vercel upload context
 .agents/
+.github/
+.vscode/
 scratch/
-generate_sitemap.ps1
-generate-sitemap.bat
-fix_state.js
-output.log
+graphify-out/
+scripts/
+functions/
 *.md
+data/enriched-videos.json
+data/sitemap-state.json
+data/indexnow-state.json
+data/enrich-quota-state.json
+data/compound-hubs.json

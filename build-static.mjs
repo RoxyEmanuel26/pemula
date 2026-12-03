@@ -1,15 +1,15 @@
 #!/usr/bin/env node
 /**
  * build-static.mjs
- * 100% Zero-Serverless Static SSG Pipeline (`dist/`).
- * Pre-renders EVERY indexable URL into clean static CDN HTML (0 Serverless Functions,
- * 0 Function Invocations, 0 GB Fast Origin Transfer, 0s Fluid Active CPU):
+ * Ultra-Slim V3 Zero-Serverless Static SSG Pipeline (`dist/`).
+ * Pre-renders 100% of all indexable URLs into lean static CDN HTML (~12-15 KB/watch,
+ * ~120 MB total dist/, 0 Serverless Functions, 0 GB Fast Origin Transfer, 0s CPU):
  *  - 8 Homepages (index.html, de.html..pl.html)
- *  - 6 Discovery/Utility Pages + 2 Client Hydration Pages (/search, /watch) + suggest.json
+ *  - 6 Discovery Pages + 2 Client Hydration Pages (/search, /watch) + suggest.json
  *  - 7 Compliance/Error Pages (404, about, howto, contact, dmca, privacy, terms)
  *  - 72 Core EN Categories + All Active Compound Hubs + 448 Localized EU Hubs
  *  - 100% of Verified Catalog Watch Pages (up to 10,000 -> 1:1 parity with sitemap_videos_*.xml!)
- *  - Cloudflare Pages `_redirects` & `_headers` + Clean public assets copy (no internal data/ exposed!)
+ *  - Cloudflare Pages `_redirects` & `_headers` + Clean active-only assets copy
  */
 
 import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
@@ -29,12 +29,10 @@ import {
   formatCategoryName,
   formatHumanDuration,
   formatDurationBadge,
-  formatCompactViews,
-  createOrganizationSchema,
   createVideoObjectSchema,
   createBreadcrumbSchema,
 } from './lib/schema.js';
-import { ICONS, renderPageShell, renderVideoCard } from './lib/ui-shell.js';
+import { renderPageShell, renderVideoCard } from './lib/ui-shell.js';
 import { renderHomePage } from './lib/home-renderer.js';
 import { renderDiscoverPages, buildSuggestJson } from './lib/discover-renderer.js';
 import { renderStaticCategoryPage } from './lib/category-static-renderer.js';
@@ -64,6 +62,13 @@ const PUBLIC_ROOT_FILES = [
   'terms.html',
 ];
 
+const ACTIVE_ASSET_FILES = [
+  ['assets/css/lusthub-v2.css', 'assets/css/lusthub-v2.css'],
+  ['assets/js/app-v2.js', 'assets/js/app-v2.js'],
+  ['assets/js/ad-manager.min.js', 'assets/js/ad-manager.min.js'],
+  ['assets/js/analytics.min.js', 'assets/js/analytics.min.js'],
+];
+
 function selectRelatedIdsFast(index, orderedPosMap, currentVideoId, candidateTags, primaryCatSlug) {
   const orderedIds = index.orderedIds || [];
   const byTag = index.byTag || {};
@@ -90,11 +95,11 @@ function selectRelatedIdsFast(index, orderedPosMap, currentVideoId, candidateTag
     const tPos = primaryBucket.indexOf(currentVideoId);
     const startIdx = tPos >= 0 ? tPos + 1 : 0;
     let addedTopical = 0;
-    for (let step = 0; step < primaryBucket.length && addedTopical < 4 && pickedIds.length < 8; step++) {
+    for (let step = 0; step < primaryBucket.length && addedTopical < 2 && pickedIds.length < 6; step++) {
       if (addId(primaryBucket[(startIdx + step) % primaryBucket.length])) addedTopical++;
     }
   }
-  if (pickedIds.length < 8) {
+  if (pickedIds.length < 6) {
     const scoreById = new Map();
     const tagSlugs = [...new Set(candidateTags.map(t => slugify(t, 40, '')).filter(Boolean))];
     for (const tSlug of tagSlugs) {
@@ -108,15 +113,15 @@ function selectRelatedIdsFast(index, orderedPosMap, currentVideoId, candidateTag
     }
     const ranked = [...scoreById.entries()].sort((a, b) => b[1] - a[1]);
     for (const [vid] of ranked) {
-      if (pickedIds.length >= 8) break;
+      if (pickedIds.length >= 6) break;
       addId(vid);
     }
   }
   for (const fid of featured) {
-    if (pickedIds.length >= 8) break;
+    if (pickedIds.length >= 6) break;
     addId(fid);
   }
-  return pickedIds.slice(0, 8);
+  return pickedIds.slice(0, 6);
 }
 
 function buildVideoTitle(title, tag) {
@@ -143,7 +148,7 @@ function buildVideoTitle(title, tag) {
   return `${cleaned} - ${tagName} HD${brand}`.slice(0, 62);
 }
 
-function buildStaticWatchHtml(videoId, enrichedData, index, orderedPosMap, allCompactById, categoryDescs, staticHubSlugSet) {
+function buildStaticWatchHtml(videoId, enrichedData, index, orderedPosMap, allCompactById, staticHubSlugSet, siblingCache) {
   const domain = BASE_URL;
   const allCandidateTags = enrichedData.tags || [];
   let primaryTag = allCandidateTags[0] || 'viral';
@@ -185,19 +190,6 @@ function buildStaticWatchHtml(videoId, enrichedData, index, orderedPosMap, allCo
   const uploadDateRaw = enrichedData.generated_at || '';
   const publishedDay = uploadDateRaw ? String(uploadDateRaw).slice(0, 10) : '';
 
-  const orgSchema = createOrganizationSchema();
-  delete orgSchema['@context'];
-  const webPageSchema = {
-    '@type': 'WebPage',
-    '@id': `${canonicalUrl}#webpage`,
-    'url': canonicalUrl,
-    'name': pageTitle,
-    'description': metaDesc,
-    'inLanguage': 'en',
-    'isPartOf': { '@id': `${domain}/#website` },
-    'primaryImageOfPage': { '@type': 'ImageObject', 'url': thumbUrl },
-    'mainEntity': { '@id': `${canonicalUrl}#video` },
-  };
   const videoObject = createVideoObjectSchema({}, {
     canonicalUrl,
     title: decodedTitle,
@@ -216,7 +208,7 @@ function buildStaticWatchHtml(videoId, enrichedData, index, orderedPosMap, allCo
   ]);
   delete breadcrumbList['@context'];
 
-  const graphItems = [orgSchema, webPageSchema, videoObject, breadcrumbList];
+  const graphItems = [videoObject, breadcrumbList];
   if (Array.isArray(enrichedData.faq) && enrichedData.faq.length > 0) {
     graphItems.push({
       '@type': 'FAQPage',
@@ -235,7 +227,7 @@ function buildStaticWatchHtml(videoId, enrichedData, index, orderedPosMap, allCo
     return { id: rid, title: c.t || '', slug: c.s || rid, thumbnail: c.th || '', duration: Number(c.du || 0), views: Number(c.vw || 0), date: c.at || '' };
   }).filter(Boolean);
 
-  // Spider-trap protection: static curated/compound tags link to /c/<slug>; raw uncurated tags link to /search?q=... (rel="nofollow")
+  // Spider-trap protection: static curated/compound tags link to /c/<slug>; raw tags link to /search?q=... (rel="nofollow")
   const uniqueTags = [];
   const seenTagSlugs = new Set();
   for (const tag of allCandidateTags) {
@@ -244,93 +236,82 @@ function buildStaticWatchHtml(videoId, enrichedData, index, orderedPosMap, allCo
     const tSlug = slugify(cleanT, 40, '');
     if (!tSlug || seenTagSlugs.has(tSlug)) continue;
     seenTagSlugs.add(tSlug);
-    const isStaticHub = staticHubSlugSet.has(tSlug);
-    uniqueTags.push({ label: cleanT, slug: tSlug, isStaticHub });
-    if (uniqueTags.length >= 8) break;
+    uniqueTags.push({ label: cleanT, slug: tSlug, isStaticHub: staticHubSlugSet.has(tSlug) });
+    if (uniqueTags.length >= 6) break;
   }
   const tagsHtml = uniqueTags.length > 0
-    ? `<div class="lh-dir-pills" style="margin:14px 0;">${uniqueTags.map(t => t.isStaticHub
+    ? `<div class="lh-dir-pills lh-w-tags">${uniqueTags.map(t => t.isStaticHub
         ? `<a href="/c/${escapeHtml(t.slug)}" class="lh-dir-pill">${escapeHtml(t.label)}</a>`
         : `<a href="/search?q=${encodeURIComponent(t.label)}" rel="nofollow" class="lh-dir-pill">${escapeHtml(t.label)}</a>`
       ).join('')}</div>`
     : '';
 
   const summaryParas = String(enrichedData.summary || '').split(/\n+/).map(p => p.trim()).filter(Boolean).map(p => `<p>${escapeHtml(p)}</p>`).join('');
-  const highlightsLi = (enrichedData.highlights || []).map(h => `<li style="padding:6px 0 6px 18px;position:relative;color:var(--text-secondary);font-size:0.9rem;"><span style="position:absolute;left:0;color:var(--accent);font-weight:700;">&#8226;</span>${escapeHtml(h)}</li>`).join('');
+  const highlightsLi = (enrichedData.highlights || []).map(h => `<li>${escapeHtml(h)}</li>`).join('');
   const faqHtml = (enrichedData.faq || []).map(f => `<div class="lh-faq-item"><h3>${escapeHtml(f.question)}</h3><p>${escapeHtml(f.answer)}</p></div>`).join('');
-  const catEditorialPara = categoryDescs?.[catSlug]?.paragraphs?.[0] || '';
-  const siblingHubsHtml = US_EU_CATEGORIES.filter(s => s !== catSlug).slice(0, 8).map(s => `<a href="/c/${escapeHtml(s)}" class="lh-dir-pill">${escapeHtml(formatCategoryName(s))}</a>`).join('');
 
-  const sidebarUpNextHtml = relatedCards.slice(0, 4).map(c => {
-    const dur = formatDurationBadge(c.duration);
-    const views = formatCompactViews(c.views);
-    return `<a href="/v/${escapeHtml(c.id)}-${escapeHtml(c.slug)}" class="lh-upnext-card"><div class="lh-upnext-thumb"><img src="${escapeHtml(c.thumbnail)}" alt="${escapeHtml(c.title)}" loading="lazy" width="160" height="90">${dur ? `<span class="lh-badge-dur" style="font-size:0.65rem;padding:1px 5px;right:4px;bottom:4px;">${escapeHtml(dur)}</span>` : ''}</div><div class="lh-upnext-info"><div class="lh-upnext-title">${escapeHtml(c.title)}</div>${views ? `<div class="lh-upnext-views">${escapeHtml(views)} views</div>` : ''}</div></a>`;
-  }).join('');
+  let siblingHubsHtml = siblingCache.get(catSlug);
+  if (!siblingHubsHtml) {
+    siblingHubsHtml = US_EU_CATEGORIES.filter(s => s !== catSlug).slice(0, 6).map(s => `<a href="/c/${escapeHtml(s)}" class="lh-dir-pill">${escapeHtml(formatCategoryName(s))}</a>`).join('');
+    siblingCache.set(catSlug, siblingHubsHtml);
+  }
 
   const relatedGridHtml = relatedCards.map((c, idx) => renderVideoCard(c, idx + 4)).join('');
-  const ogVideoMeta = `<meta property="og:video" content="${escapeHtml(embedUrl)}"><meta property="og:video:url" content="${escapeHtml(embedUrl)}"><meta property="og:video:secure_url" content="${escapeHtml(embedUrl)}"><meta property="og:video:type" content="text/html"><meta property="og:video:width" content="1280"><meta property="og:video:height" content="720">`;
+  const ogVideoMeta = `<meta property="og:video" content="${escapeHtml(embedUrl)}">`;
 
   const bodyHtml = `
-        <nav class="lh-breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a><span>/</span><a href="/c/${escapeHtml(catSlug)}">${escapeHtml(catName)}</a><span>/</span><span style="color:var(--text-secondary);">${escapeHtml(decodedTitle)}</span></nav>
-        <div class="lh-watch-layout" id="lhWatchLayout">
-          <div class="lh-watch-primary">
-            <div class="lh-ad-slot-player-bar ad-space" id="playerAdTop"></div>
-            <div class="lh-player-shell" itemscope itemtype="https://schema.org/VideoObject">
-              <meta itemprop="name" content="${escapeHtml(decodedTitle)}">
-              <meta itemprop="description" content="${escapeHtml(metaDesc)}">
-              <meta itemprop="uploadDate" content="${escapeHtml(videoObject.uploadDate)}">
-              ${videoObject.duration ? `<meta itemprop="duration" content="${escapeHtml(videoObject.duration)}">` : ''}
-              <link itemprop="thumbnailUrl" href="${escapeHtml(thumbUrl)}">
-              <link itemprop="embedUrl" href="${escapeHtml(embedUrl)}">
-              <div class="lh-player-facade" role="button" tabindex="0" data-lh-player-facade="1" data-video-id="${escapeHtml(videoId)}" data-embed="${escapeHtml(embedUrl)}" data-title="${escapeHtml(decodedTitle)}" data-duration="${escapeHtml(durationBadge)}" aria-label="Play ${escapeHtml(decodedTitle)}">
-                <img src="${escapeHtml(thumbUrl)}" alt="${escapeHtml(decodedTitle)}" fetchpriority="high" width="1280" height="720">
-                <button type="button" class="lh-play-circle" aria-label="Play HD Video">${ICONS.playLg}</button>
-                ${durationBadge ? `<span class="lh-badge-dur" style="font-size:0.84rem;padding:4px 10px;right:12px;bottom:12px;">${escapeHtml(durationBadge)}</span>` : ''}
-              </div>
-              <noscript><iframe src="${escapeHtml(embedUrl)}" allowfullscreen loading="lazy" title="${escapeHtml(decodedTitle)}"></iframe></noscript>
-            </div>
-            <div style="margin-top:16px;">
-              <h1 class="lh-page-title" style="font-size:clamp(1.25rem,2.1vw,1.65rem);">${escapeHtml(decodedTitle)}</h1>
-              <div class="lh-watch-actions">
-                <div class="lh-stats-row">
-                  ${durationBadge ? `<span class="lh-stat-chip">${escapeHtml(durationBadge)}</span>` : ''}
-                  ${viewCountRaw > 0 ? `<span class="lh-stat-chip">${viewCountRaw.toLocaleString('en-US')} views</span>` : ''}
-                  ${publishedDay ? `<span class="lh-stat-chip">${escapeHtml(publishedDay)}</span>` : ''}
-                </div>
-                <div class="lh-action-group">
-                  <button type="button" class="lh-btn lh-theater-btn" id="lhTheaterBtn" aria-pressed="false" title="Toggle Theater Mode (T)">${ICONS.expand}<span>Theater</span></button>
-                  <button type="button" class="lh-btn" data-save-id="${escapeHtml(videoId)}" data-save-title="${escapeHtml(decodedTitle)}" data-save-href="/v/${escapeHtml(videoId)}-${escapeHtml(videoSlug)}" data-save-thumb="${escapeHtml(thumbUrl)}" data-save-duration="${escapeHtml(durationBadge)}" aria-pressed="false">${ICONS.bookmark}<span>Save</span></button>
-                  <button type="button" class="lh-btn" id="lhShareCopyBtn" data-copy-url="${escapeHtml(canonicalUrl)}">${ICONS.share}<span>Share</span></button>
-                </div>
-              </div>
-              <p style="color:var(--text-secondary);font-size:0.93rem;line-height:1.6;">${escapeHtml(metaDesc)}</p>
-              ${tagsHtml}
-            </div>
-            <div class="lh-ad-slot-player-bar ad-space" id="playerAdBottom"></div>
-            <section class="lh-section-card" style="margin-top:20px;">
-              <h2>Video Overview</h2>
-              ${summaryParas}
-              <div class="lh-specs-grid">
-                <div class="lh-spec-tile"><span class="lh-spec-label">Category</span><a href="/c/${escapeHtml(catSlug)}" class="lh-spec-value" style="color:var(--accent);">${escapeHtml(catName)}</a></div>
-                ${humanDur ? `<div class="lh-spec-tile"><span class="lh-spec-label">Runtime</span><span class="lh-spec-value">${escapeHtml(humanDur)}</span></div>` : ''}
-                ${viewCountRaw > 0 ? `<div class="lh-spec-tile"><span class="lh-spec-label">Views</span><span class="lh-spec-value">${viewCountRaw.toLocaleString('en-US')}</span></div>` : ''}
-                ${publishedDay ? `<div class="lh-spec-tile"><span class="lh-spec-label">Published</span><span class="lh-spec-value">${escapeHtml(publishedDay)}</span></div>` : ''}
-                <div class="lh-spec-tile"><span class="lh-spec-label">Stream Format</span><span class="lh-spec-value">1080p HD &bull; 18+ RTA</span></div>
-              </div>
-              <h3 style="font-family:var(--font-display);font-size:1rem;font-weight:700;margin:16px 0 8px;">Key Highlights</h3>
-              <ul style="list-style:none;margin-bottom:18px;">${highlightsLi}</ul>
-              ${catEditorialPara ? `<div style="padding:14px 16px;border-radius:var(--radius-ctrl);background:var(--bg-elev-2);border:1px solid var(--border);margin-bottom:18px;"><h3 style="font-family:var(--font-display);font-size:0.95rem;font-weight:700;margin-bottom:6px;">About ${escapeHtml(catName)} HD Collection</h3><p style="margin:0;font-size:0.86rem;">${escapeHtml(catEditorialPara)}</p></div>` : ''}
-              <div style="margin-bottom:18px;"><span style="display:block;font-size:0.76rem;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:8px;">Related US &amp; European Hubs</span><div class="lh-dir-pills">${siblingHubsHtml}</div></div>
-              ${faqHtml ? `<h3 style="font-family:var(--font-display);font-size:1rem;font-weight:700;margin:16px 0 8px;">Frequently Asked Questions</h3><div class="lh-faq-grid">${faqHtml}</div>` : ''}
-            </section>
-          </div>
-          <aside class="lh-watch-sidebar" aria-label="Up Next and Sponsored">
-            <div class="lh-ad-slot-player-side ad-space" id="playerAdSide"></div>
-            ${sidebarUpNextHtml ? `<div class="lh-section-card" style="margin-top:0;padding:16px;"><h2 style="font-size:0.98rem;margin-bottom:12px;">Up Next in ${escapeHtml(catName)}</h2><div class="lh-upnext-list">${sidebarUpNextHtml}</div></div>` : ''}
-            <div class="lh-ad-slot-player-side ad-space" id="adBannerContent"></div>
-          </aside>
+<nav class="lh-breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a><span>/</span><a href="/c/${escapeHtml(catSlug)}">${escapeHtml(catName)}</a><span>/</span><span class="lh-crumb-cur">${escapeHtml(decodedTitle)}</span></nav>
+<div class="lh-watch-layout" id="lhWatchLayout">
+  <div class="lh-watch-primary">
+    <div class="lh-ad-slot-player-bar ad-space" id="playerAdTop"></div>
+    <div class="lh-player-shell">
+      <div class="lh-player-facade" role="button" tabindex="0" data-lh-player-facade="1" data-video-id="${escapeHtml(videoId)}" data-embed="${escapeHtml(embedUrl)}" data-title="${escapeHtml(decodedTitle)}" data-duration="${escapeHtml(durationBadge)}" aria-label="Play ${escapeHtml(decodedTitle)}">
+        <img src="${escapeHtml(thumbUrl)}" alt="${escapeHtml(decodedTitle)}" fetchpriority="high" width="1280" height="720">
+        <button type="button" class="lh-play-circle" aria-label="Play HD Video"></button>
+        ${durationBadge ? `<span class="lh-badge-dur lh-p-dur">${escapeHtml(durationBadge)}</span>` : ''}
+      </div>
+      <noscript><iframe src="${escapeHtml(embedUrl)}" allowfullscreen loading="lazy" title="${escapeHtml(decodedTitle)}"></iframe></noscript>
+    </div>
+    <div class="lh-w-head">
+      <h1 class="lh-page-title lh-w-title">${escapeHtml(decodedTitle)}</h1>
+      <div class="lh-watch-actions">
+        <div class="lh-stats-row">
+          ${durationBadge ? `<span class="lh-stat-chip">${escapeHtml(durationBadge)}</span>` : ''}
+          ${viewCountRaw > 0 ? `<span class="lh-stat-chip">${viewCountRaw.toLocaleString('en-US')} views</span>` : ''}
+          ${publishedDay ? `<span class="lh-stat-chip">${escapeHtml(publishedDay)}</span>` : ''}
         </div>
-        ${relatedGridHtml ? `<section style="margin-top:34px;" aria-label="Similar HD Videos"><div class="lh-hero-bar" style="margin-bottom:14px;"><h2 style="font-family:var(--font-display);font-size:1.3rem;font-weight:800;letter-spacing:-0.02em;">Related <span style="color:var(--accent);">${escapeHtml(catName)}</span> HD Videos</h2><a href="/c/${escapeHtml(catSlug)}" class="lh-btn">Browse All &rarr;</a></div><div class="lh-grid">${relatedGridHtml}</div></section>` : ''}`;
+        <div class="lh-action-group">
+          <button type="button" class="lh-btn lh-theater-btn lh-ic lh-ic-exp" id="lhTheaterBtn" aria-pressed="false" title="Theater Mode (T)"><span>Theater</span></button>
+          <button type="button" class="lh-btn lh-ic lh-ic-bm" data-save-id="${escapeHtml(videoId)}" aria-pressed="false"><span>Save</span></button>
+          <button type="button" class="lh-btn lh-ic lh-ic-shr" id="lhShareCopyBtn" data-copy-url="${escapeHtml(canonicalUrl)}"><span>Share</span></button>
+        </div>
+      </div>
+      <p class="lh-w-desc">${escapeHtml(metaDesc)}</p>
+      ${tagsHtml}
+    </div>
+    <div class="lh-ad-slot-player-bar ad-space" id="playerAdBottom"></div>
+    <section class="lh-section-card lh-ov">
+      <h2>Video Overview</h2>
+      ${summaryParas}
+      <div class="lh-specs-grid">
+        <div class="lh-spec-tile"><span class="lh-spec-label">Category</span><a href="/c/${escapeHtml(catSlug)}" class="lh-spec-value lh-accent-txt">${escapeHtml(catName)}</a></div>
+        ${humanDur ? `<div class="lh-spec-tile"><span class="lh-spec-label">Runtime</span><span class="lh-spec-value">${escapeHtml(humanDur)}</span></div>` : ''}
+        ${viewCountRaw > 0 ? `<div class="lh-spec-tile"><span class="lh-spec-label">Views</span><span class="lh-spec-value">${viewCountRaw.toLocaleString('en-US')}</span></div>` : ''}
+        ${publishedDay ? `<div class="lh-spec-tile"><span class="lh-spec-label">Published</span><span class="lh-spec-value">${escapeHtml(publishedDay)}</span></div>` : ''}
+        <div class="lh-spec-tile"><span class="lh-spec-label">Format</span><span class="lh-spec-value">1080p HD &bull; 18+</span></div>
+      </div>
+      ${highlightsLi ? `<h3 class="lh-h3">Key Highlights</h3><ul class="lh-hl">${highlightsLi}</ul>` : ''}
+      <div class="lh-sub-wrap"><span class="lh-sub-lbl">Related Hubs</span><div class="lh-dir-pills">${siblingHubsHtml}</div></div>
+      ${faqHtml ? `<h3 class="lh-h3">Frequently Asked Questions</h3><div class="lh-faq-grid">${faqHtml}</div>` : ''}
+    </section>
+  </div>
+  <aside class="lh-watch-sidebar" aria-label="Up Next">
+    <div class="lh-ad-slot-player-side ad-space" id="playerAdSide"></div>
+    <div class="lh-section-card lh-sb-card"><h2>Up Next in ${escapeHtml(catName)}</h2><div class="lh-upnext-list" id="lhUpNextList"></div></div>
+    <div class="lh-ad-slot-player-side ad-space" id="adBannerContent"></div>
+  </aside>
+</div>
+${relatedGridHtml ? `<section class="lh-rel-sec" aria-label="Related HD Videos"><div class="lh-hero-bar lh-rel-bar"><h2 class="lh-rel-h2">Related <span>${escapeHtml(catName)}</span> HD Videos</h2><a href="/c/${escapeHtml(catSlug)}" class="lh-btn">Browse All &rarr;</a></div><div class="lh-grid" id="lhRelatedGrid">${relatedGridHtml}</div></section>` : ''}`;
 
   const html = renderPageShell({
     lang: 'en',
@@ -346,6 +327,8 @@ function buildStaticWatchHtml(videoId, enrichedData, index, orderedPosMap, allCo
     activeNav: catSlug === 'japanese' ? 'jav' : 'home',
     showHeaderAd: true,
     showBottomAd: false,
+    compactHead: true,
+    showFooterLangs: false,
     bodyHtml,
   });
 
@@ -459,7 +442,6 @@ async function main() {
   const euLocales = JSON.parse(euLocalesRaw);
   const sitemapXmlFiles = sitemapFilesRaw.filter(f => f.endsWith('.xml')).sort();
 
-  // Load all 64 shards ONCE in parallel (~25ms total)
   const shardsDir = path.join(ROOT, 'data', 'runtime', 'shards');
   const shardFiles = (await readdir(shardsDir)).filter(f => f.endsWith('.json'));
   const allCompactById = new Map();
@@ -472,10 +454,12 @@ async function main() {
     })
   );
 
-  // Clean & recreate dist/ cleanly (ZERO internal data/, scripts/, lib/, or stale files!)
+  // Clean & recreate dist/ cleanly
   await rm(DIST, { recursive: true, force: true });
   const dirs = [
     DIST,
+    path.join(DIST, 'assets', 'css'),
+    path.join(DIST, 'assets', 'js'),
     path.join(DIST, 'assets', 'data'),
     path.join(DIST, 'c'),
     path.join(DIST, 'v'),
@@ -483,19 +467,16 @@ async function main() {
   ];
   await Promise.all(dirs.map(d => mkdir(d, { recursive: true })));
 
-  // Copy ONLY public static assets & sitemaps into dist/ (also mirror child sitemaps at dist/ root for direct zero-hop XML serving)
+  // Copy ONLY active public static assets & sitemaps (no dead legacy gallery/loader/ads.js!)
   await Promise.all([
-    cp(path.join(ROOT, 'assets'), path.join(DIST, 'assets'), { recursive: true }),
+    cp(path.join(ROOT, 'assets', 'icons'), path.join(DIST, 'assets', 'icons'), { recursive: true }),
     cp(path.join(ROOT, 'sitemaps'), path.join(DIST, 'sitemaps'), { recursive: true }),
-    ...sitemapXmlFiles.map(f => cp(path.join(ROOT, 'sitemaps', f), path.join(DIST, f))),
+    ...ACTIVE_ASSET_FILES.map(([src, dst]) => cp(path.join(ROOT, src), path.join(DIST, dst))),
     ...PUBLIC_ROOT_FILES.map(async (f) => {
-      try {
-        await cp(path.join(ROOT, f), path.join(DIST, f));
-      } catch {}
+      try { await cp(path.join(ROOT, f), path.join(DIST, f)); } catch {}
     }),
   ]);
 
-  // Build active static hub slug set (used to eliminate non-static /c/<random-tag> spider traps!)
   const compoundCounts = index.compoundCounts || {};
   const activeCompoundDefs = COMPOUND_HUB_DEFS.filter(cDef => (compoundCounts[cDef.slug] || 0) >= MIN_COMPOUND_VIDEOS);
   const staticHubSlugSet = new Set([
@@ -547,28 +528,29 @@ async function main() {
     }
   }
 
-  // 5. 100% of Verified Catalog Watch Pages (dist/v/<id>-<slug>.html -> 0 Serverless Functions!)
+  // 5. 100% of Verified Catalog Watch Pages (Ultra-Slim ~13 KB/file!)
   const orderedIds = index.orderedIds || [];
   const orderedPosMap = new Map(orderedIds.map((id, i) => [id, i]));
+  const siblingCache = new Map();
   let watchBuilt = 0;
   for (const vid of orderedIds.slice(0, STATIC_WATCH_LIMIT)) {
     const raw = allCompactById.get(vid);
     const expanded = expandRuntimeVideo(raw);
     if (!expanded) continue;
-    const { fileName, html } = buildStaticWatchHtml(vid, expanded, index, orderedPosMap, allCompactById, descriptions, staticHubSlugSet);
+    const { fileName, html } = buildStaticWatchHtml(vid, expanded, index, orderedPosMap, allCompactById, staticHubSlugSet, siblingCache);
     if (!/^[a-zA-Z0-9_-]{5,120}\.html$/.test(fileName)) continue;
     tasks.push([path.join(DIST, 'v', fileName), html]);
     watchBuilt++;
   }
 
-  // 6. Cloudflare Pages native _redirects & _headers (100% parity with vercel.json)
+  // 6. Cloudflare Pages native _redirects & _headers
   tasks.push([path.join(DIST, '_redirects'), buildCloudflareRedirects(sitemapXmlFiles)]);
   tasks.push([path.join(DIST, '_headers'), buildCloudflareHeaders()]);
 
   const totalBytes = await writeBatch(tasks, 48);
   const elapsed = ((performance.now() - t0) / 1000).toFixed(2);
   console.log(
-    `Built ${tasks.length} Zero-Serverless static files into dist/ in ${elapsed}s (${(totalBytes / 1024 / 1024).toFixed(2)} MB generated): ` +
+    `Built ${tasks.length} Ultra-Slim V3 static files into dist/ in ${elapsed}s (${(totalBytes / 1024 / 1024).toFixed(2)} MB generated): ` +
     `8 homes, 6 discovery + /search + /watch + suggest.json, ${CURATED_CATEGORIES.length} core EN + ${activeCompoundDefs.length} compound + ${EU_LOCALES.length * EU_LOCALIZED_CATEGORIES.length} EU hubs, ${watchBuilt} watch pages (100% catalog).`
   );
 }

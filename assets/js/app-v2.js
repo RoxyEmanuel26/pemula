@@ -126,14 +126,37 @@
     });
   }
 
-  // ─── 3. LANGUAGE DROPDOWN ───
+  // ─── 3. LANGUAGE DROPDOWN (Dynamic Client Population — Saves 11+ MB Static HTML!) ───
+  const LANG_ITEMS = [
+    ['en', 'English', 'EN'],
+    ['de', 'Deutsch', 'DE'],
+    ['fr', 'Fran\u00e7ais', 'FR'],
+    ['es', 'Espa\u00f1ol', 'ES'],
+    ['it', 'Italiano', 'IT'],
+    ['nl', 'Nederlands', 'NL'],
+    ['pt', 'Portugu\u00eas', 'PT'],
+    ['pl', 'Polski', 'PL'],
+  ];
+
   function initLangDropdown() {
     const btn = document.getElementById('lhLangBtn');
     const menu = document.getElementById('lhLangMenu');
     if (!btn || !menu) return;
 
+    function ensureLangOptions() {
+      if (menu.children.length > 0) return;
+      const activeLang = (menu.getAttribute('data-lang') || 'en').toLowerCase();
+      const hp = menu.getAttribute('data-hp') || '';
+      menu.innerHTML = LANG_ITEMS.map(([code, name, short]) => {
+        const href = code === 'en' ? (hp || '/') : `/${code}${hp}`;
+        const active = code === activeLang;
+        return `<a href="${escapeHtml(href)}" hreflang="${code}" class="lh-lang-option${active ? ' is-active' : ''}"${active ? ' aria-current="page"' : ''}><span>${escapeHtml(name)}</span><span class="lh-lang-code">${short}</span></a>`;
+      }).join('');
+    }
+
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
+      ensureLangOptions();
       const open = menu.classList.toggle('is-open');
       btn.setAttribute('aria-expanded', String(open));
     });
@@ -298,25 +321,7 @@
     const date = escapeHtml(v.date || '');
     const saved = Store.isSaved(v.id);
     const relAttr = v.nofollow ? ' rel="nofollow"' : '';
-    return `<article class="lh-card" data-video-id="${escapeHtml(v.id)}">
-      <div class="lh-thumb-wrap">
-        <a href="${escapeHtml(href)}"${relAttr} aria-label="${title}">
-          <img src="${thumb}" alt="${title}" loading="lazy" decoding="async" width="320" height="180">
-        </a>
-        <div class="lh-thumb-badges-top"><span class="lh-badge-hd">${/\b4k\b/i.test(v.title || '') ? '4K' : 'HD'}</span></div>
-        ${dur ? `<span class="lh-badge-dur">${dur}</span>` : ''}
-        <button type="button" class="lh-save-btn${saved ? ' is-saved' : ''}" data-save-id="${escapeHtml(v.id)}" aria-label="Save video" aria-pressed="${saved}">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="${saved ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
-        </button>
-      </div>
-      <div class="lh-card-body">
-        <a href="${escapeHtml(href)}"${relAttr} class="lh-card-title">${title}</a>
-        <div class="lh-card-meta">
-          ${views ? `<span class="lh-meta-item">${views} views</span>` : ''}
-          ${date ? `<span class="lh-meta-item">${date}</span>` : ''}
-        </div>
-      </div>
-    </article>`;
+    return `<article class="lh-card"><div class="lh-thumb-wrap"><a href="${escapeHtml(href)}"${relAttr}><img src="${thumb}" alt="${title}" loading="lazy" decoding="async" width="320" height="180"></a><span class="lh-badge-hd">${/\b4k\b/i.test(v.title || '') ? '4K' : 'HD'}</span>${dur ? `<span class="lh-badge-dur">${dur}</span>` : ''}<button type="button" class="lh-save-btn${saved ? ' is-saved' : ''}" data-save-id="${escapeHtml(v.id)}" aria-label="Save" aria-pressed="${saved}"></button></div><div class="lh-card-body"><a href="${escapeHtml(href)}"${relAttr} class="lh-card-title">${title}</a><div class="lh-card-meta">${views ? `<span class="lh-meta-item lh-views">${views}</span>` : ''}${date ? `<span class="lh-meta-item">${date}</span>` : ''}</div></div></article>`;
   }
 
   function formatCompactViews(n) {
@@ -526,11 +531,29 @@
       copyBtn.addEventListener('click', () => {
         const url = copyBtn.getAttribute('data-copy-url') || window.location.href;
         navigator.clipboard?.writeText(url).then(() => {
-          const orig = copyBtn.textContent;
-          copyBtn.textContent = 'Link Copied';
-          setTimeout(() => { copyBtn.textContent = orig; }, 1800);
+          const span = copyBtn.querySelector('span') || copyBtn;
+          const orig = span.textContent;
+          span.textContent = 'Copied';
+          setTimeout(() => { span.textContent = orig; }, 1800);
         }).catch(() => {});
       });
+    }
+
+    // Hydrate Up Next sidebar instantaneously (<1ms, 0 extra HTML bloat!) from SSR Related Grid
+    const upNext = document.getElementById('lhUpNextList');
+    const relGrid = document.getElementById('lhRelatedGrid');
+    if (upNext && relGrid && upNext.children.length === 0) {
+      const cards = [...relGrid.querySelectorAll('.lh-card')].slice(0, 4);
+      upNext.innerHTML = cards.map(c => {
+        const link = c.querySelector('.lh-card-title');
+        const img = c.querySelector('img');
+        const dur = c.querySelector('.lh-badge-dur')?.textContent?.trim() || '';
+        const views = c.querySelector('.lh-views')?.textContent?.trim() || '';
+        const href = link?.getAttribute('href') || '#';
+        const title = link?.textContent?.trim() || '';
+        const thumb = img?.getAttribute('src') || '';
+        return `<a href="${escapeHtml(href)}" class="lh-upnext-card"><div class="lh-upnext-thumb"><img src="${escapeHtml(thumb)}" alt="${escapeHtml(title)}" loading="lazy" width="160" height="90">${dur ? `<span class="lh-badge-dur lh-u-dur">${escapeHtml(dur)}</span>` : ''}</div><div class="lh-upnext-info"><div class="lh-upnext-title">${escapeHtml(title)}</div>${views ? `<div class="lh-upnext-views">${escapeHtml(views)} views</div>` : ''}</div></a>`;
+      }).join('');
     }
   }
 
@@ -815,14 +838,14 @@
         e.stopPropagation();
         const id = saveBtn.getAttribute('data-save-id');
         if (!id) return;
-        const card = saveBtn.closest('[data-video-id]');
-        const titleEl = card?.querySelector('.lh-card-title');
-        const imgEl = card?.querySelector('img');
-        const durEl = card?.querySelector('.lh-badge-dur');
+        const card = saveBtn.closest('.lh-card, [data-video-id]');
+        const titleEl = card?.querySelector('.lh-card-title') || document.querySelector('h1.lh-page-title');
+        const imgEl = card?.querySelector('img') || document.querySelector('.lh-player-facade img');
+        const durEl = card?.querySelector('.lh-badge-dur') || document.querySelector('.lh-p-dur');
         const item = {
           id,
           title: saveBtn.getAttribute('data-save-title') || card?.getAttribute('data-title') || titleEl?.textContent?.trim() || document.title,
-          href: saveBtn.getAttribute('data-save-href') || card?.getAttribute('data-href') || titleEl?.getAttribute('href') || window.location.pathname,
+          href: saveBtn.getAttribute('data-save-href') || card?.getAttribute('data-href') || (card ? titleEl?.getAttribute('href') : '') || window.location.pathname,
           thumb: saveBtn.getAttribute('data-save-thumb') || card?.getAttribute('data-thumb') || imgEl?.getAttribute('src') || '',
           duration: saveBtn.getAttribute('data-save-duration') || card?.getAttribute('data-duration') || durEl?.textContent?.trim() || '',
         };

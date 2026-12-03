@@ -4,7 +4,7 @@
   "trailingSlash": false,
   "buildCommand": "node build-static.mjs",
   "outputDirectory": "dist",
-  "ignoreCommand": "git diff --quiet HEAD^ HEAD -- assets/ lib/ build-static.mjs data/runtime/ data/category-descriptions.json data/eu-locales.json sitemaps/ sitemap.xml sitemap_index.xml feed.xml robots.txt llms.txt ad-wrapper.html vercel.json 404.html about.html howto.html contact.html dmca.html privacy.html terms.html",
+  "ignoreCommand": "git diff --quiet HEAD^ HEAD -- . ':!.github' ':!scripts' ':!*.md' ':!data/indexnow-state.json' ':!data/enrich-quota-state.json'",
   "redirects": [
     { "source": "/video.html", "destination": "/", "permanent": true },
     { "source": "/video", "destination": "/", "permanent": true },

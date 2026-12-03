@@ -1,18 +1,21 @@
 #!/usr/bin/env node
 /**
  * scripts/indexnow-submit.mjs
- * Submits new and updated US & European URLs instantaneously to IndexNow
- * (notifying Bing, DuckDuckGo, Yahoo, Seznam EU, Yandex, and Naver).
+ * Delta-Only IndexNow Submitter:
+ * Persists previously submitted URLs in data/indexnow-state.json and ONLY submits
+ * genuinely NEW URLs (capped at MAX_NEW_PER_RUN = 150) so search bots never storm
+ * a freshly deployed edge cache with thousands of duplicate URL requests.
  */
 
-import { readFile, readdir } from 'node:fs/promises';
+import { readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { BASE_URL, EU_LOCALES } from '../lib/schema.js';
 
 const ROOT = process.cwd();
 const KEY_FILENAME = '1b69cc1059c94dbcb3e9a18b36d3ed85.txt';
+const STATE_PATH = path.join(ROOT, 'data', 'indexnow-state.json');
 const DRY_RUN = process.argv.includes('--dry-run') || process.argv.includes('--mock');
-const MAX_VIDEO_URLS = 1500;
+const MAX_NEW_PER_RUN = Math.min(Math.max(parseInt(process.env.INDEXNOW_MAX_NEW || '150', 10) || 150, 1), 500);
 
 async function extractLocs(xmlPath) {
   try {
@@ -23,14 +26,21 @@ async function extractLocs(xmlPath) {
   }
 }
 
+async function readSubmittedSet() {
+  try {
+    const raw = JSON.parse(await readFile(STATE_PATH, 'utf8'));
+    if (Array.isArray(raw?.submitted)) return new Set(raw.submitted);
+  } catch {}
+  return null;
+}
+
 async function main() {
   const keyPath = path.join(ROOT, KEY_FILENAME);
   const key = (await readFile(keyPath, 'utf8')).trim();
   const host = new URL(BASE_URL).hostname;
   const keyLocation = `${BASE_URL}/${KEY_FILENAME}`;
 
-  // Prioritize root, all 7 EU localized homepages, 5 discovery hubs, RSS feed, compound hubs, EN hubs, and all 511 EU hubs first
-  const urls = new Set([
+  const currentUrls = new Set([
     `${BASE_URL}/`,
     ...EU_LOCALES.map(lang => `${BASE_URL}/${lang}`),
     `${BASE_URL}/trending`,
@@ -44,61 +54,63 @@ async function main() {
   const sitemapsDir = path.join(ROOT, 'sitemaps');
   const files = (await readdir(sitemapsDir)).filter(f => f.endsWith('.xml')).sort();
 
-  const nonVideoFiles = files.filter(f => !f.startsWith('sitemap_videos_'));
-  const videoFiles = files.filter(f => f.startsWith('sitemap_videos_'));
-
-  for (const file of nonVideoFiles) {
+  for (const file of files) {
     const locs = await extractLocs(path.join(sitemapsDir, file));
-    for (const u of locs) urls.add(u);
+    for (const u of locs) currentUrls.add(u);
   }
 
-  let videoAdded = 0;
-  for (const file of videoFiles) {
-    if (videoAdded >= MAX_VIDEO_URLS) break;
-    const locs = await extractLocs(path.join(sitemapsDir, file));
-    for (const u of locs) {
-      if (videoAdded >= MAX_VIDEO_URLS) break;
-      if (!urls.has(u)) {
-        urls.add(u);
-        videoAdded++;
-      }
+  const prevSubmitted = await readSubmittedSet();
+
+  // First-time baseline initialization: seed state with existing catalog so we only delta-submit new URLs going forward
+  if (!prevSubmitted) {
+    const baseline = [...currentUrls];
+    if (!DRY_RUN) {
+      await writeFile(STATE_PATH, JSON.stringify({ version: 1, updatedAt: new Date().toISOString(), submitted: baseline }), 'utf8');
     }
-  }
-
-  const urlList = [...urls];
-  console.log(`IndexNow prepared ${urlList.length} URLs for host ${host} (keyLocation: ${keyLocation}).`);
-
-  if (DRY_RUN) {
-    console.log('DRY RUN mode: skipping network POST to api.indexnow.org.');
-    console.log('Sample payload URLs:', urlList.slice(0, 10));
+    console.log(`IndexNow delta state initialized with ${baseline.length} existing URLs (0 burst submitted on baseline).`);
     return;
   }
 
-  const CHUNK = 1000;
-  for (let i = 0; i < urlList.length; i += CHUNK) {
-    const chunk = urlList.slice(i, i + CHUNK);
-    const payload = {
-      host,
-      key,
-      keyLocation,
-      urlList: chunk,
-    };
-
-    try {
-      const res = await fetch('https://api.indexnow.org/indexnow', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json; charset=utf-8' },
-        signal: AbortSignal.timeout(15000),
-        body: JSON.stringify(payload),
-      });
-      console.log(`IndexNow batch ${Math.floor(i / CHUNK) + 1} (${chunk.length} URLs): HTTP ${res.status}`);
-      if (!res.ok) {
-        const body = await res.text();
-        console.warn(`IndexNow non-OK response: ${body.slice(0, 200)}`);
-      }
-    } catch (err) {
-      console.warn(`IndexNow request failed gracefully: ${err.message}`);
+  const newUrls = [];
+  for (const u of currentUrls) {
+    if (!prevSubmitted.has(u)) {
+      newUrls.push(u);
+      if (newUrls.length >= MAX_NEW_PER_RUN) break;
     }
+  }
+
+  if (newUrls.length === 0) {
+    console.log('IndexNow: 0 new URLs since last run — skipping submission.');
+    return;
+  }
+
+  console.log(`IndexNow delta prepared ${newUrls.length} genuinely new URL(s) (cap ${MAX_NEW_PER_RUN}) for ${host}.`);
+
+  if (DRY_RUN) {
+    console.log('DRY RUN mode: skipping network POST to api.indexnow.org.');
+    console.log('Sample new URLs:', newUrls.slice(0, 10));
+    return;
+  }
+
+  try {
+    const res = await fetch('https://api.indexnow.org/indexnow', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json; charset=utf-8' },
+      signal: AbortSignal.timeout(15000),
+      body: JSON.stringify({ host, key, keyLocation, urlList: newUrls }),
+    });
+    console.log(`IndexNow delta submit (${newUrls.length} URLs): HTTP ${res.status}`);
+    if (res.ok) {
+      for (const u of newUrls) prevSubmitted.add(u);
+      // Prune removed URLs so state file stays bounded
+      const pruned = [...prevSubmitted].filter(u => currentUrls.has(u));
+      await writeFile(STATE_PATH, JSON.stringify({ version: 1, updatedAt: new Date().toISOString(), submitted: pruned }), 'utf8');
+    } else {
+      const body = await res.text();
+      console.warn(`IndexNow non-OK response: ${body.slice(0, 200)}`);
+    }
+  } catch (err) {
+    console.warn(`IndexNow request failed gracefully: ${err.message}`);
   }
 }
 

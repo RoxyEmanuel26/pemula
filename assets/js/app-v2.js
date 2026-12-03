@@ -146,31 +146,42 @@
   }
 
   // ─── 4. COMMAND SEARCH + ZERO-INVOCATION STATIC AUTOCOMPLETE ───
+  let sharedSuggestPromise = null;
+  let sharedSuggestData = null;
+
+  function loadSharedSuggest() {
+    if (sharedSuggestData) return Promise.resolve(sharedSuggestData);
+    if (!sharedSuggestPromise) {
+      sharedSuggestPromise = fetch('/assets/data/suggest.json?v=207')
+        .then(r => (r.ok ? r.json() : null))
+        .then(d => { sharedSuggestData = d; return d; })
+        .catch(() => null);
+    }
+    return sharedSuggestPromise;
+  }
+
+  function findExactStaticHub(rawQuery) {
+    const s = slugify(rawQuery);
+    if (!s) return null;
+    if (sharedSuggestData && Array.isArray(sharedSuggestData.h)) {
+      const match = sharedSuggestData.h.find(h => h[0] === s);
+      if (match) return `${LOCALE_PREFIX && !match[3] ? LOCALE_PREFIX : ''}/c/${match[0]}`;
+    }
+    if (QUICK_CATEGORIES.includes(s)) return `${LOCALE_PREFIX}/c/${s}`;
+    return null;
+  }
+
   function initSearch() {
     const form = document.getElementById('lhSearchForm');
     const input = document.getElementById('lhSearchInput');
     const dropdown = document.getElementById('lhSearchDropdown');
     if (!form || !input || !dropdown) return;
 
-    let suggestDataPromise = null;
-    let suggestData = null;
-
-    function loadSuggestIndex() {
-      if (suggestData) return Promise.resolve(suggestData);
-      if (!suggestDataPromise) {
-        suggestDataPromise = fetch('/assets/data/suggest.json?v=205')
-          .then(r => (r.ok ? r.json() : null))
-          .then(d => { suggestData = d; return d; })
-          .catch(() => null);
-      }
-      return suggestDataPromise;
-    }
-
     function queryLocalSuggest(rawQ) {
       const q = rawQ.trim().toLowerCase();
-      if (!suggestData || q.length < 2) return null;
+      if (!sharedSuggestData || q.length < 2) return null;
       const hubs = [];
-      for (const h of (suggestData.h || [])) {
+      for (const h of (sharedSuggestData.h || [])) {
         if (h[0].includes(q) || h[1].toLowerCase().includes(q)) {
           hubs.push({ title: h[1], href: `${LOCALE_PREFIX && !h[3] ? LOCALE_PREFIX : ''}/c/${h[0]}`, badge: String(h[2] || 'HUB') });
           if (hubs.length >= 6) break;
@@ -178,7 +189,7 @@
       }
       const items = [];
       const qCompact = q.replace(/[-\s]+/g, '');
-      for (const v of (suggestData.v || [])) {
+      for (const v of (sharedSuggestData.v || [])) {
         const tLow = v[1].toLowerCase();
         if (tLow.includes(q) || (qCompact.length >= 4 && tLow.replace(/[-\s]+/g, '').includes(qCompact))) {
           items.push({ title: v[1], href: `/v/${v[0]}-${v[2]}`, badge: v[3] || 'HD' });
@@ -221,25 +232,27 @@
           `<a class="lh-suggest-item" href="${escapeHtml(v.href)}"><span>${escapeHtml(v.title)}</span><span class="lh-suggest-tag">${escapeHtml(v.badge || 'HD')}</span></a>`
         ).join('');
       }
-      const fallbackSlug = slugify(q);
-      if (fallbackSlug) {
-        html += `<a class="lh-suggest-item" href="${LOCALE_PREFIX}/c/${encodeURIComponent(fallbackSlug)}"><span>Search &ldquo;${escapeHtml(query.trim())}&rdquo;</span><span class="lh-suggest-tag">GO</span></a>`;
+      const trimmed = query.trim();
+      if (trimmed) {
+        const exactHub = findExactStaticHub(trimmed);
+        const searchHref = exactHub || `/search?q=${encodeURIComponent(trimmed)}`;
+        html += `<a class="lh-suggest-item" href="${escapeHtml(searchHref)}"><span>Search &ldquo;${escapeHtml(trimmed)}&rdquo;</span><span class="lh-suggest-tag">GO</span></a>`;
       }
       dropdown.innerHTML = html;
       dropdown.classList.add('is-open');
     }
 
-    input.addEventListener('focus', () => { loadSuggestIndex(); }, { once: true });
+    input.addEventListener('focus', () => { loadSharedSuggest(); }, { once: true });
 
     input.addEventListener('input', () => {
       const val = input.value;
-      if (suggestData) {
+      if (sharedSuggestData) {
         renderSuggestions(val, queryLocalSuggest(val));
         return;
       }
       renderSuggestions(val, null);
       if (val.trim().length >= 2) {
-        loadSuggestIndex().then(() => {
+        loadSharedSuggest().then(() => {
           if (input.value === val) renderSuggestions(val, queryLocalSuggest(val));
         });
       }
@@ -247,8 +260,10 @@
 
     form.addEventListener('submit', (e) => {
       e.preventDefault();
-      const s = slugify(input.value);
-      if (s) window.location.href = `${LOCALE_PREFIX}/c/${encodeURIComponent(s)}`;
+      const raw = input.value.trim();
+      if (!raw) return;
+      const exactHub = findExactStaticHub(raw);
+      window.location.href = exactHub || `/search?q=${encodeURIComponent(raw)}`;
     });
 
     document.addEventListener('click', (e) => {
@@ -269,16 +284,21 @@
   }
 
   // ─── 5. HOME QUICK-FILTER CHIPS & ZERO-CLS LIVE LOAD MORE ───
+  function buildClientWatchHref(id, title) {
+    const s = slugify(title) || id;
+    return `/watch?id=${encodeURIComponent(id)}&t=${encodeURIComponent(s)}`;
+  }
+
   function renderCardHtml(v) {
     const title = escapeHtml(v.title || 'Untitled');
-    const href = v.href || `/v/${encodeURIComponent(v.id)}-${slugify(v.title) || v.id}`;
+    const href = v.href || buildClientWatchHref(v.id, v.title);
     const thumb = escapeHtml(v.thumb || '/assets/icons/favicon-32x32.png');
     const dur = escapeHtml(v.duration || '');
     const views = escapeHtml(v.views || '');
     const date = escapeHtml(v.date || '');
     const saved = Store.isSaved(v.id);
     const relAttr = v.nofollow ? ' rel="nofollow"' : '';
-    return `<article class="lh-card" data-video-id="${escapeHtml(v.id)}" data-title="${title}" data-href="${escapeHtml(href)}" data-thumb="${thumb}" data-duration="${dur}">
+    return `<article class="lh-card" data-video-id="${escapeHtml(v.id)}">
       <div class="lh-thumb-wrap">
         <a href="${escapeHtml(href)}"${relAttr} aria-label="${title}">
           <img src="${thumb}" alt="${title}" loading="lazy" decoding="async" width="320" height="180">
@@ -329,7 +349,7 @@
         const items = (data.videos || []).map(v => ({
           id: v.id,
           title: v.title || 'Untitled',
-          href: `/v/${encodeURIComponent(v.id)}-${slugify(v.title) || v.id}`,
+          href: buildClientWatchHref(v.id, v.title),
           thumb: v.default_thumb?.src || v.thumbs?.[0]?.src || '',
           duration: v.length_min || '',
           views: formatCompactViews(v.views),
@@ -402,7 +422,7 @@
         const items = (data.videos || []).map(v => ({
           id: v.id,
           title: v.title || 'Untitled',
-          href: `/v/${encodeURIComponent(v.id)}-${slugify(v.title) || v.id}`,
+          href: buildClientWatchHref(v.id, v.title),
           thumb: v.default_thumb?.src || v.thumbs?.[0]?.src || '',
           duration: v.length_min || '',
           views: formatCompactViews(v.views),
@@ -419,6 +439,12 @@
     }
 
     if (sortSel) {
+      const urlOrder = new URLSearchParams(window.location.search).get('order');
+      if (urlOrder && ['top-rated', 'latest', 'longest'].includes(urlOrder)) {
+        sortSel.value = urlOrder;
+        activeOrder = urlOrder;
+        fetchCatVideos(activeOrder, 1, false);
+      }
       sortSel.addEventListener('change', () => {
         activeOrder = sortSel.value || 'most-popular';
         currentPage = 1;
@@ -569,6 +595,217 @@
     renderSavedList();
   }
 
+  // ─── 7B. ZERO-SERVERLESS CLIENT SEARCH PAGE (/search?q=...) ───
+  function initSearchPage() {
+    const grid = document.getElementById('lhSearchGrid');
+    if (!grid) return;
+    const params = new URLSearchParams(window.location.search);
+    const rawQ = (params.get('q') || '').trim();
+    const sortSel = document.getElementById('lhSearchSort');
+    const loadBtn = document.getElementById('lhSearchLoadMoreBtn');
+    const heading = document.getElementById('lhSearchHeading');
+    const sub = document.getElementById('lhSearchSub');
+    const crumb = document.getElementById('lhSearchCrumb');
+    const countChip = document.getElementById('lhSearchCountChip');
+    const hubBox = document.getElementById('lhSearchHubMatches');
+    const searchInput = document.getElementById('lhSearchInput');
+
+    if (searchInput && rawQ) searchInput.value = rawQ;
+    if (!rawQ) return;
+
+    let activeOrder = params.get('order') || 'most-popular';
+    if (sortSel && ['most-popular', 'top-rated', 'latest', 'longest'].includes(activeOrder)) {
+      sortSel.value = activeOrder;
+    } else {
+      activeOrder = 'most-popular';
+    }
+    let currentPage = 1;
+
+    document.title = `Search: ${rawQ} — Free 18+ HD Videos | LustHub`;
+    if (heading) heading.innerHTML = `Search Results: <span>${escapeHtml(rawQ)}</span>`;
+    if (sub) sub.textContent = `Live 1080p & 4K adult streams matching "${rawQ}" — zero signup required.`;
+    if (crumb) crumb.textContent = rawQ;
+
+    loadSharedSuggest().then(data => {
+      if (!data || !hubBox) return;
+      const qLow = rawQ.toLowerCase();
+      const hubs = (data.h || []).filter(h => h[0].includes(slugify(rawQ)) || h[1].toLowerCase().includes(qLow)).slice(0, 10);
+      if (hubs.length > 0) {
+        hubBox.style.display = 'flex';
+        hubBox.innerHTML = `<span class="lh-subniche-label">Matching Curated HD Hubs:</span><div class="lh-dir-pills">${hubs.map(h => `<a href="/c/${escapeHtml(h[0])}" class="lh-dir-pill" style="border-color:rgba(245,158,11,0.45);color:var(--accent);">${escapeHtml(h[1])}</a>`).join('')}</div>`;
+      }
+    });
+
+    async function fetchSearch(order, page, append) {
+      if (!append) {
+        grid.innerHTML = Array.from({ length: 12 }, () => '<div class="lh-skeleton-card"></div>').join('');
+      }
+      try {
+        const url = `https://www.eporner.com/api/v2/video/search/?query=${encodeURIComponent(rawQ)}&per_page=24&page=${page}&order=${encodeURIComponent(order)}&thumbsize=big&gay=0&lq=1&format=json`;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(res.status);
+        const data = await res.json();
+        const total = Number(data.total_count || 0);
+        if (countChip) countChip.textContent = total > 0 ? `${total.toLocaleString('en-US')} results` : 'Live Search';
+        const items = (data.videos || []).map(v => ({
+          id: v.id,
+          title: v.title || 'Untitled',
+          href: buildClientWatchHref(v.id, v.title),
+          thumb: v.default_thumb?.src || v.thumbs?.[0]?.src || '',
+          duration: v.length_min || '',
+          views: formatCompactViews(v.views),
+          date: (v.added || '').slice(0, 10),
+          nofollow: true,
+        }));
+        const html = items.map(renderCardHtml).join('');
+        if (append) grid.insertAdjacentHTML('beforeend', html);
+        else grid.innerHTML = html || `<div class="lh-empty-box" style="grid-column:1/-1;">No videos found for &ldquo;${escapeHtml(rawQ)}&rdquo;. <a href="/categories" style="color:var(--accent);font-weight:700;">Browse All Categories</a></div>`;
+        if (loadBtn) loadBtn.style.display = items.length >= 24 ? 'inline-flex' : 'none';
+        syncSavedUI();
+      } catch {
+        if (!append) grid.innerHTML = `<div class="lh-empty-box" style="grid-column:1/-1;">Search temporarily unavailable. <a href="/trending" style="color:var(--accent);font-weight:700;">Browse Trending HD</a></div>`;
+      }
+    }
+
+    if (sortSel) {
+      sortSel.addEventListener('change', () => {
+        activeOrder = sortSel.value || 'most-popular';
+        currentPage = 1;
+        fetchSearch(activeOrder, 1, false);
+      });
+    }
+    if (loadBtn) {
+      loadBtn.addEventListener('click', () => {
+        currentPage += 1;
+        loadBtn.disabled = true;
+        const orig = loadBtn.textContent;
+        loadBtn.textContent = 'Loading...';
+        fetchSearch(activeOrder, currentPage, true).finally(() => {
+          loadBtn.disabled = false;
+          loadBtn.textContent = orig;
+        });
+      });
+    }
+    fetchSearch(activeOrder, 1, false);
+  }
+
+  // ─── 7C. ZERO-SERVERLESS CLIENT WATCH PAGE (/watch?id=...&t=...) ───
+  function initClientWatchPage() {
+    const layout = document.querySelector('[data-client-watch="1"]');
+    if (!layout) return;
+    const params = new URLSearchParams(window.location.search);
+    const rawId = (params.get('id') || '').replace(/[^a-zA-Z0-9_-]/g, '');
+    const titleEl = document.getElementById('lhCwTitle');
+    const crumbEl = document.getElementById('lhCwCrumb');
+    const posterEl = document.getElementById('lhCwPoster');
+    const durBadge = document.getElementById('lhCwDurBadge');
+    const statsEl = document.getElementById('lhCwStats');
+    const tagsEl = document.getElementById('lhCwTags');
+    const facade = document.getElementById('lhCwFacade');
+    const shell = document.getElementById('lhCwPlayerShell');
+    const saveBtn = document.getElementById('lhCwSaveBtn');
+    const shareBtn = document.getElementById('lhShareCopyBtn');
+    const upNextEl = document.getElementById('lhCwUpNext');
+    const relatedEl = document.getElementById('lhCwRelated');
+
+    if (!rawId || rawId.length < 5) {
+      if (titleEl) titleEl.textContent = 'Video Not Found';
+      return;
+    }
+
+    const fallbackTitle = (params.get('t') || '').replace(/-/g, ' ').trim() || `HD Video ${rawId}`;
+    const embedUrl = `https://www.eporner.com/embed/${encodeURIComponent(rawId)}/`;
+    const meta = { id: rawId, title: fallbackTitle, href: window.location.pathname + window.location.search, thumb: '', duration: '' };
+
+    const mountClientIframe = () => {
+      if (!shell) return;
+      const iframe = document.createElement('iframe');
+      iframe.src = embedUrl;
+      iframe.allowFullscreen = true;
+      iframe.allow = 'autoplay; fullscreen; encrypted-media';
+      iframe.title = meta.title;
+      shell.innerHTML = '';
+      shell.appendChild(iframe);
+      Store.recordHistory(meta);
+    };
+
+    if (facade) {
+      facade.addEventListener('click', mountClientIframe);
+      facade.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); mountClientIframe(); }
+      });
+    }
+
+    const updateMetaUI = (v) => {
+      meta.title = v?.title || fallbackTitle;
+      meta.thumb = v?.default_thumb?.src || v?.thumbs?.[0]?.src || '/assets/icons/og-image.png';
+      meta.duration = v?.length_min || '';
+      document.title = `${meta.title} | LustHub`;
+      if (titleEl) titleEl.textContent = meta.title;
+      if (crumbEl) crumbEl.textContent = meta.title;
+      if (posterEl && meta.thumb) { posterEl.src = meta.thumb; posterEl.alt = meta.title; }
+      if (durBadge && meta.duration) { durBadge.textContent = meta.duration; durBadge.style.display = ''; }
+      if (statsEl) {
+        const chips = [];
+        if (meta.duration) chips.push(`<span class="lh-stat-chip">${escapeHtml(meta.duration)}</span>`);
+        if (v?.views) chips.push(`<span class="lh-stat-chip">${Number(v.views).toLocaleString('en-US')} views</span>`);
+        if (v?.added) chips.push(`<span class="lh-stat-chip">${escapeHtml(String(v.added).slice(0, 10))}</span>`);
+        if (!chips.length) chips.push('<span class="lh-stat-chip">1080p HD</span>');
+        statsEl.innerHTML = chips.join('');
+      }
+      if (saveBtn) {
+        saveBtn.setAttribute('data-save-id', rawId);
+        saveBtn.setAttribute('data-save-title', meta.title);
+        saveBtn.setAttribute('data-save-href', meta.href);
+        saveBtn.setAttribute('data-save-thumb', meta.thumb);
+        saveBtn.setAttribute('data-save-duration', meta.duration);
+        syncSavedUI();
+      }
+      if (shareBtn) shareBtn.setAttribute('data-copy-url', window.location.href);
+      if (tagsEl && v?.keywords) {
+        const kw = String(v.keywords).split(',').map(x => x.trim()).filter(x => x && x.length <= 28).slice(0, 8);
+        tagsEl.innerHTML = kw.map(k => {
+          const hub = findExactStaticHub(k);
+          return `<a href="${escapeHtml(hub || `/search?q=${encodeURIComponent(k)}`)}" class="lh-dir-pill"${hub ? '' : ' rel="nofollow"'}>${escapeHtml(k)}</a>`;
+        }).join('');
+      }
+    };
+
+    fetch(`https://www.eporner.com/api/v2/video/id/?id=${encodeURIComponent(rawId)}&thumbsize=big&format=json`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(v => {
+        updateMetaUI(v);
+        const relQuery = (v?.keywords ? String(v.keywords).split(',')[0].trim() : '') || fallbackTitle.split(' ').slice(0, 2).join(' ') || 'viral';
+        return fetch(`https://www.eporner.com/api/v2/video/search/?query=${encodeURIComponent(relQuery)}&per_page=16&page=1&order=top-weekly&thumbsize=big&gay=0&lq=1&format=json`);
+      })
+      .then(r => (r && r.ok ? r.json() : null))
+      .then(data => {
+        const list = (data?.videos || []).filter(x => x && x.id !== rawId).slice(0, 12);
+        if (upNextEl) {
+          upNextEl.innerHTML = list.slice(0, 4).map(c => {
+            const href = buildClientWatchHref(c.id, c.title);
+            const thumb = c.default_thumb?.src || c.thumbs?.[0]?.src || '';
+            const views = formatCompactViews(c.views);
+            return `<a href="${escapeHtml(href)}" class="lh-upnext-card" rel="nofollow"><div class="lh-upnext-thumb"><img src="${escapeHtml(thumb)}" alt="${escapeHtml(c.title)}" loading="lazy" width="160" height="90">${c.length_min ? `<span class="lh-badge-dur" style="font-size:0.65rem;padding:1px 5px;right:4px;bottom:4px;">${escapeHtml(c.length_min)}</span>` : ''}</div><div class="lh-upnext-info"><div class="lh-upnext-title">${escapeHtml(c.title)}</div>${views ? `<div class="lh-upnext-views">${escapeHtml(views)} views</div>` : ''}</div></a>`;
+          }).join('');
+        }
+        if (relatedEl) {
+          relatedEl.innerHTML = list.map(c => renderCardHtml({
+            id: c.id,
+            title: c.title || 'Untitled',
+            href: buildClientWatchHref(c.id, c.title),
+            thumb: c.default_thumb?.src || c.thumbs?.[0]?.src || '',
+            duration: c.length_min || '',
+            views: formatCompactViews(c.views),
+            date: (c.added || '').slice(0, 10),
+            nofollow: true,
+          })).join('');
+          syncSavedUI();
+        }
+      })
+      .catch(() => { updateMetaUI(null); });
+  }
+
   // ─── 8. GLOBAL DELEGATED SAVE / BOOKMARK HANDLER ───
   function initGlobalDelegates() {
     document.addEventListener('click', (e) => {
@@ -576,13 +813,18 @@
       if (saveBtn) {
         e.preventDefault();
         e.stopPropagation();
+        const id = saveBtn.getAttribute('data-save-id');
+        if (!id) return;
         const card = saveBtn.closest('[data-video-id]');
+        const titleEl = card?.querySelector('.lh-card-title');
+        const imgEl = card?.querySelector('img');
+        const durEl = card?.querySelector('.lh-badge-dur');
         const item = {
-          id: saveBtn.getAttribute('data-save-id'),
-          title: saveBtn.getAttribute('data-save-title') || card?.getAttribute('data-title') || document.title,
-          href: saveBtn.getAttribute('data-save-href') || card?.getAttribute('data-href') || window.location.pathname,
-          thumb: saveBtn.getAttribute('data-save-thumb') || card?.getAttribute('data-thumb') || '',
-          duration: saveBtn.getAttribute('data-save-duration') || card?.getAttribute('data-duration') || '',
+          id,
+          title: saveBtn.getAttribute('data-save-title') || card?.getAttribute('data-title') || titleEl?.textContent?.trim() || document.title,
+          href: saveBtn.getAttribute('data-save-href') || card?.getAttribute('data-href') || titleEl?.getAttribute('href') || window.location.pathname,
+          thumb: saveBtn.getAttribute('data-save-thumb') || card?.getAttribute('data-thumb') || imgEl?.getAttribute('src') || '',
+          duration: saveBtn.getAttribute('data-save-duration') || card?.getAttribute('data-duration') || durEl?.textContent?.trim() || '',
         };
         const isNowSaved = Store.toggleFavorite(item);
         const svg = saveBtn.querySelector('svg');
@@ -602,6 +844,8 @@
     initStaticCategoryGrid();
     initWatchPage();
     initSavedPage();
+    initSearchPage();
+    initClientWatchPage();
     syncSavedUI();
   }
 

@@ -37,11 +37,11 @@ const USER_AGENT = 'lusthub-sitemap-bot/10.0 (+https://www.lusthub.my.id/robots.
 
 const STATIC_PAGES = [
   ['/', 'index.html'],
-  ['/trending', 'api/discover.js'],
-  ['/top-rated', 'api/discover.js'],
-  ['/longest', 'api/discover.js'],
-  ['/jav', 'api/discover.js'],
-  ['/categories', 'api/discover.js'],
+  ['/trending', 'lib/discover-renderer.js'],
+  ['/top-rated', 'lib/discover-renderer.js'],
+  ['/longest', 'lib/discover-renderer.js'],
+  ['/jav', 'lib/discover-renderer.js'],
+  ['/categories', 'lib/discover-renderer.js'],
   ['/about', 'about.html'],
   ['/howto', 'howto.html'],
   ['/contact', 'contact.html'],
@@ -113,7 +113,7 @@ function normalizeVideo(video) {
 
   const normalized = {
     id,
-    slug: slugify(title, 80, id),
+    slug: video?.slug ? String(video.slug).trim() : slugify(title, 80, id),
     title: title.slice(0, 300),
     description: String(video?.description || `Watch ${title} in HD on lusthub.my.id.`).slice(0, 2048),
     thumbnail,
@@ -387,7 +387,8 @@ function buildVideoSitemap(videos, enrichedMap) {
       : [];
     const tagsXml = tagList.map(t => `\n      <video:tag>${xmlEscape(t)}</video:tag>`).join('');
     const pubIso = String(video.published || '2026-01-01T00:00:00Z').replace(/\.\d+Z$/, 'Z');
-    return `  <url>\n    <loc>${xmlEscape(`${BASE_URL}/v/${video.id}-${video.slug}`)}</loc>\n    <lastmod>${pubIso.slice(0, 10)}</lastmod>\n    <video:video>\n      <video:thumbnail_loc>${xmlEscape(thumb)}</video:thumbnail_loc>\n      <video:title>${xmlEscape(title)}</video:title>\n      <video:description>${xmlEscape(desc)}</video:description>\n      <video:player_loc>${xmlEscape(video.player)}</video:player_loc>${duration}\n      <video:publication_date>${pubIso}</video:publication_date>\n      <video:family_friendly>no</video:family_friendly>${tagsXml}\n    </video:video>\n  </url>`;
+    const canonicalSlug = e?.slug || video.slug;
+    return `  <url>\n    <loc>${xmlEscape(`${BASE_URL}/v/${video.id}-${canonicalSlug}`)}</loc>\n    <lastmod>${pubIso.slice(0, 10)}</lastmod>\n    <video:video>\n      <video:thumbnail_loc>${xmlEscape(thumb)}</video:thumbnail_loc>\n      <video:title>${xmlEscape(title)}</video:title>\n      <video:description>${xmlEscape(desc)}</video:description>\n      <video:player_loc>${xmlEscape(video.player)}</video:player_loc>${duration}\n      <video:publication_date>${pubIso}</video:publication_date>\n      <video:family_friendly>no</video:family_friendly>${tagsXml}\n    </video:video>\n  </url>`;
   }), { video: true });
 }
 
@@ -396,7 +397,7 @@ function buildRssFeed(videos, enrichedMap) {
   const feedSource = cleanFeedVideos.length >= 25 ? cleanFeedVideos : videos;
   const latestItems = feedSource.slice(0, 50).map((video) => {
     const e = enrichedMap[video.id];
-    const link = `${BASE_URL}/v/${video.id}-${video.slug}`;
+    const link = `${BASE_URL}/v/${video.id}-${e?.slug || video.slug}`;
     const title = e?.seo_title || video.title;
     const desc = e?.meta_description || video.description;
     const thumb = normalizeUrl(video.thumbnail);
@@ -583,9 +584,13 @@ async function main() {
     if (Array.isArray(rawCompound?.hubs)) compoundHubs = rawCompound.hubs;
     if (rawCompound?.generatedAt) compoundLastMod = String(rawCompound.generatedAt).slice(0, 10);
   } catch {}
+  let runtimeOrderedSet = null;
   try {
     const runtimeIdx = JSON.parse(await readFile(path.join(ROOT, 'data', 'runtime', 'index.json'), 'utf8'));
     if (runtimeIdx?.tagCounts) tagCounts = runtimeIdx.tagCounts;
+    if (Array.isArray(runtimeIdx?.orderedIds) && runtimeIdx.orderedIds.length > 0) {
+      runtimeOrderedSet = new Set(runtimeIdx.orderedIds);
+    }
   } catch {}
 
   if (await writeIfChanged(path.join(SITEMAP_DIR, 'sitemap_pages.xml'), buildPagesSitemap())) changed.push('sitemap_pages.xml');
@@ -604,9 +609,9 @@ async function main() {
   }
   indexEntries.push({ file: 'sitemap_eu_locales.xml', lastmod: euLastMod });
 
-  // Quality Gate: ONLY genuine non-spam AI-enriched videos
+  // Quality Gate + 1:1 Static Parity: ONLY genuine non-spam AI-enriched videos present in active static catalog (<= 10,000)
   const sitemapVideos = enrichedIds.size > 0
-    ? videos.filter((v) => enrichedIds.has(v.id) && !isSpamVideoTitle(v.title))
+    ? videos.filter((v) => enrichedIds.has(v.id) && !isSpamVideoTitle(v.title) && (!runtimeOrderedSet || runtimeOrderedSet.has(v.id)))
     : videos.filter((v) => !isSpamVideoTitle(v.title));
 
   const keep = new Set();

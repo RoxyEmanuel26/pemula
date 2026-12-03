@@ -21,6 +21,7 @@ import { SHARD_COUNT, getShardKey } from '../lib/runtime-store.js';
 import { COMPOUND_HUB_DEFS, MIN_COMPOUND_VIDEOS } from '../lib/taxonomy.js';
 
 const CURATED_SET = new Set(CURATED_CATEGORIES);
+const MAX_ACTIVE_CATALOG = Math.min(Math.max(parseInt(process.env.MAX_CATALOG_VIDEOS || '10000', 10) || 10000, 1000), 14000);
 const ROOT = process.cwd();
 const ENRICHED_PATH = path.join(ROOT, 'data', 'enriched-videos.json');
 const STATE_PATH = path.join(ROOT, 'data', 'sitemap-state.json');
@@ -188,20 +189,31 @@ async function main() {
   }
 
   scoredRows.sort((a, b) => b.score - a.score || b.at.localeCompare(a.at) || a.id.localeCompare(b.id));
-  const orderedIds = scoredRows.map(r => r.id);
+  const activeRows = scoredRows.slice(0, MAX_ACTIVE_CATALOG);
+  const activeIdSet = new Set(activeRows.map(r => r.id));
+  const orderedIds = activeRows.map(r => r.id);
 
-  const featured = scoredRows
+  // Prune evicted videos beyond MAX_ACTIVE_CATALOG from shards so 100% of active catalog fits in static dist/
+  if (scoredRows.length > MAX_ACTIVE_CATALOG) {
+    for (const bucket of shards.values()) {
+      for (const vid of Object.keys(bucket)) {
+        if (!activeIdSet.has(vid)) delete bucket[vid];
+      }
+    }
+  }
+
+  const featured = activeRows
     .filter(r => r.score >= 25 && !/[^\x00-\x7F]/.test(r.title) && r.title.length >= 16)
     .slice(0, 160)
     .map(r => r.id);
 
-  const topViewed = [...scoredRows]
+  const topViewed = [...activeRows]
     .filter(r => r.views > 0 && !/[^\x00-\x7F]/.test(r.title))
     .sort((a, b) => b.views - a.views || b.score - a.score)
     .slice(0, 120)
     .map(r => r.id);
 
-  const longest = [...scoredRows]
+  const longest = [...activeRows]
     .filter(r => r.duration >= 1200 && !/[^\x00-\x7F]/.test(r.title))
     .sort((a, b) => b.duration - a.duration || b.views - a.views)
     .slice(0, 120)

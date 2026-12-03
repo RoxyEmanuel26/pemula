@@ -1,40 +1,15 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "regions": ["iad1"],
   "cleanUrls": true,
   "trailingSlash": false,
   "buildCommand": "node build-static.mjs",
-  "outputDirectory": ".",
-  "functions": {
-    "api/video.js": {
-      "includeFiles": "{lib/**,data/runtime/**,data/category-descriptions.json}"
-    },
-    "api/category.js": {
-      "includeFiles": "{lib/**,data/runtime/index.json,data/category-descriptions.json,data/eu-locales.json}"
-    }
-  },
+  "outputDirectory": "dist",
   "redirects": [
     { "source": "/video.html", "destination": "/", "permanent": true },
     { "source": "/video", "destination": "/", "permanent": true },
     { "source": "/category.html", "destination": "/categories", "permanent": true },
     { "source": "/category", "destination": "/categories", "permanent": true },
-    { "source": "/", "has": [{ "type": "query", "key": "q", "value": "(?<term>[^&]+)" }], "destination": "/c/:term", "permanent": true }
-  ],
-  "rewrites": [
-    { "source": "/sitemap_pages.xml", "destination": "/sitemaps/sitemap_pages.xml" },
-    { "source": "/sitemap_categories.xml", "destination": "/sitemaps/sitemap_categories.xml" },
-    { "source": "/sitemap_compound.xml", "destination": "/sitemaps/sitemap_compound.xml" },
-    { "source": "/sitemap_eu_locales.xml", "destination": "/sitemaps/sitemap_eu_locales.xml" },
-    { "source": "/sitemap_videos_:num.xml", "destination": "/sitemaps/sitemap_videos_:num.xml" },
-    { "source": "/de/c/:slug*", "destination": "/api/category?lang=de&slug=:slug*" },
-    { "source": "/fr/c/:slug*", "destination": "/api/category?lang=fr&slug=:slug*" },
-    { "source": "/es/c/:slug*", "destination": "/api/category?lang=es&slug=:slug*" },
-    { "source": "/it/c/:slug*", "destination": "/api/category?lang=it&slug=:slug*" },
-    { "source": "/nl/c/:slug*", "destination": "/api/category?lang=nl&slug=:slug*" },
-    { "source": "/pt/c/:slug*", "destination": "/api/category?lang=pt&slug=:slug*" },
-    { "source": "/pl/c/:slug*", "destination": "/api/category?lang=pl&slug=:slug*" },
-    { "source": "/v/:slug*", "destination": "/api/video?slug=:slug*" },
-    { "source": "/c/:slug*", "destination": "/api/category?slug=:slug*" }
+    { "source": "/", "has": [{ "type": "query", "key": "q", "value": "(?<term>[^&]+)" }], "destination": "/search?q=:term", "permanent": true }
   ],
   "headers": [
     {
@@ -53,40 +28,26 @@
       ]
     },
     {
-      "source": "/(video|category|ad-wrapper)(.html)?",
+      "source": "/ad-wrapper(.html)?",
       "headers": [
         { "key": "X-Robots-Tag", "value": "noindex, nofollow" }
       ]
     },
     {
-      "source": "/saved",
+      "source": "/(saved|search|watch)(.html)?",
       "headers": [
         { "key": "X-Robots-Tag", "value": "noindex, follow" }
       ]
     },
     {
-      "source": "/",
+      "source": "/(.*)",
       "has": [{ "type": "query", "key": "q" }],
       "headers": [
         { "key": "X-Robots-Tag", "value": "noindex, follow" }
       ]
     },
     {
-      "source": "/",
-      "has": [{ "type": "query", "key": "page" }],
-      "headers": [
-        { "key": "X-Robots-Tag", "value": "noindex, follow" }
-      ]
-    },
-    {
-      "source": "/(de|fr|es|it|nl|pt|pl)",
-      "has": [{ "type": "query", "key": "q" }],
-      "headers": [
-        { "key": "X-Robots-Tag", "value": "noindex, follow" }
-      ]
-    },
-    {
-      "source": "/(de|fr|es|it|nl|pt|pl)",
+      "source": "/(.*)",
       "has": [{ "type": "query", "key": "page" }],
       "headers": [
         { "key": "X-Robots-Tag", "value": "noindex, follow" }

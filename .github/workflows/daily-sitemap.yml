@@ -1,9 +1,9 @@
-name: Daily SEO sitemap refresh
+name: Weekly SEO catalog & sitemap refresh
 
 on:
   schedule:
-    # Runs every 3 days (10 deploys/month instead of 60) to keep Vercel Edge Cache warm & slash Fast Origin Transfer by >83%
-    - cron: "15 5 */3 * *"
+    # Runs once per week (every Monday = 4 deploys/month) to keep CDN caches hot & Deployment Storage tiny
+    - cron: "15 5 * * 1"
   workflow_dispatch:
 
 permissions:
@@ -39,37 +39,37 @@ jobs:
           GEMINI_BATCH_SIZE: 6
           GEMINI_CONCURRENCY: 2
           GEMINI_TIMEOUT_MS: 50000
-        run: node scripts/seo-enrich.mjs --limit 900
+        run: node scripts/seo-enrich.mjs --limit 400
 
       - name: Prune deleted/404 upstream videos from enriched sitemap pool (rolling check)
         run: node scripts/prune-dead-videos.mjs --batch 500
 
-      - name: Build V2.0 64-shard O(1) runtime store & compound long-tail hubs
+      - name: Build 64-shard O(1) runtime store & compound long-tail hubs (capped at 10,000 top videos)
         run: node scripts/build-runtime-shards.mjs
 
-      - name: Rebuild static SSR homepage categories, top videos, and schema
-        run: node scripts/build-home-ssr.mjs
+      - name: Rebuild static SSR homepage & compliance pages
+        run: node scripts/build-home-ssr.mjs && node scripts/build-static-pages.mjs
 
-      - name: Regenerate sitemaps, compound hub sitemap, 8-language EU sitemap, llms.txt, and RSS feed
+      - name: Regenerate sitemaps (1:1 parity with static catalog), compound hubs, EU locales, llms.txt & RSS
         run: node scripts/generate-sitemaps.mjs --offline
 
       - name: Validate sitemap limits, 9-way hreflang reciprocity, RSS feed, and video metadata
         run: node scripts/validate-sitemaps.mjs
 
-      - name: Commit & push updated SEO catalog, sharded runtime, compound hubs, sitemaps, feed, llms.txt, and homepage
+      - name: Submit ONLY newly added US & EU URLs to IndexNow (delta max 150 URLs)
+        run: node scripts/indexnow-submit.mjs
+
+      - name: Commit & push updated SEO catalog, sharded runtime, sitemaps, feed, and IndexNow state
         shell: bash
         run: |
-          if git diff --quiet -- sitemap.xml sitemap_index.xml feed.xml llms.txt index.html sitemaps data/sitemap-state.json data/enriched-videos.json data/runtime data/compound-hubs.json data/enrich-quota-state.json; then
-            echo "No new changes; skipping commit and Vercel deployment."
+          if git diff --quiet -- sitemap.xml sitemap_index.xml feed.xml llms.txt index.html 404.html about.html howto.html contact.html dmca.html privacy.html terms.html sitemaps data/sitemap-state.json data/enriched-videos.json data/runtime data/compound-hubs.json data/enrich-quota-state.json data/indexnow-state.json; then
+            echo "No new changes; skipping commit and deployment."
             exit 0
           fi
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A sitemap.xml sitemap_index.xml feed.xml llms.txt index.html sitemaps data/sitemap-state.json data/enriched-videos.json data/runtime data/compound-hubs.json data/enrich-quota-state.json
-          git commit -m "chore(seo): refresh daily video sitemap, 8-lang EU locales, sharded runtime, compound hubs & feed"
+          git add -A sitemap.xml sitemap_index.xml feed.xml llms.txt index.html 404.html about.html howto.html contact.html dmca.html privacy.html terms.html sitemaps data/sitemap-state.json data/enriched-videos.json data/runtime data/compound-hubs.json data/enrich-quota-state.json data/indexnow-state.json
+          git commit -m "chore(seo): weekly catalog, 100% static sitemap & feed refresh"
           git pull --rebase origin "${GITHUB_REF_NAME}"
           git push origin "HEAD:${GITHUB_REF_NAME}"
-
-      - name: Submit updated US & EU URLs to IndexNow (Bing, DuckDuckGo, Yahoo, Seznam, Yandex)
-        run: node scripts/indexnow-submit.mjs

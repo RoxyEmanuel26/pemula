@@ -1,18 +1,18 @@
 #!/usr/bin/env node
 /**
  * build-static.mjs
- * Ultra-Hemat Vercel Build-Time Static Pre-Renderer.
- * Runs in ~2-4 seconds inside Vercel `buildCommand` to pre-render 2,200+ pages directly as static CDN HTML:
- *  - 8 Homepages (index.html, de.html, fr.html, es.html, it.html, nl.html, pt.html, pl.html)
- *  - 6 Discovery/Utility Pages (trending.html, top-rated.html, longest.html, jav.html, categories.html, saved.html)
- *  - 1 Static Autocomplete Index (assets/data/suggest.json -> replaces /api/suggest -> 0 invocations!)
- *  - 72 Core EN Categories + 172 Compound Hubs (c/<slug>.html = 244 pages)
- *  - 448 Localized EU Category Hubs ({de,fr,es,it,nl,pt,pl}/c/<slug>.html)
- *  - Top 1,500 Hottest Watch Pages (v/<id>-<slug>.html -> eliminates 80%+ of /v/ serverless invocations!)
- * Result: Cuts Vercel Fast Origin Transfer & Function Invocations by >92% while preserving 100% SEO & Adsterra.
+ * 100% Zero-Serverless Static SSG Pipeline (`dist/`).
+ * Pre-renders EVERY indexable URL into clean static CDN HTML (0 Serverless Functions,
+ * 0 Function Invocations, 0 GB Fast Origin Transfer, 0s Fluid Active CPU):
+ *  - 8 Homepages (index.html, de.html..pl.html)
+ *  - 6 Discovery/Utility Pages + 2 Client Hydration Pages (/search, /watch) + suggest.json
+ *  - 7 Compliance/Error Pages (404, about, howto, contact, dmca, privacy, terms)
+ *  - 72 Core EN Categories + All Active Compound Hubs + 448 Localized EU Hubs
+ *  - 100% of Verified Catalog Watch Pages (up to 10,000 -> 1:1 parity with sitemap_videos_*.xml!)
+ *  - Cloudflare Pages `_redirects` & `_headers` + Clean public assets copy (no internal data/ exposed!)
  */
 
-import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
   BASE_URL,
@@ -38,11 +38,31 @@ import { ICONS, renderPageShell, renderVideoCard } from './lib/ui-shell.js';
 import { renderHomePage } from './lib/home-renderer.js';
 import { renderDiscoverPages, buildSuggestJson } from './lib/discover-renderer.js';
 import { renderStaticCategoryPage } from './lib/category-static-renderer.js';
+import { renderSearchPage, renderClientWatchPage } from './lib/client-pages-renderer.js';
 import { COMPOUND_HUB_DEFS, MIN_COMPOUND_VIDEOS } from './lib/taxonomy.js';
 
 const ROOT = process.cwd();
+const DIST = path.join(ROOT, 'dist');
 const CURATED_SET = new Set(CURATED_CATEGORIES);
-const TOP_STATIC_WATCH_COUNT = Math.min(Math.max(parseInt(process.env.STATIC_WATCH_LIMIT || '600', 10) || 600, 0), 6500);
+const STATIC_WATCH_LIMIT = Math.min(Math.max(parseInt(process.env.STATIC_WATCH_LIMIT || '10000', 10) || 10000, 0), 14000);
+
+const PUBLIC_ROOT_FILES = [
+  'sitemap.xml',
+  'sitemap_index.xml',
+  'feed.xml',
+  'robots.txt',
+  'llms.txt',
+  'favicon.ico',
+  'ad-wrapper.html',
+  '1b69cc1059c94dbcb3e9a18b36d3ed85.txt',
+  '404.html',
+  'about.html',
+  'howto.html',
+  'contact.html',
+  'dmca.html',
+  'privacy.html',
+  'terms.html',
+];
 
 function selectRelatedIdsFast(index, orderedPosMap, currentVideoId, candidateTags, primaryCatSlug) {
   const orderedIds = index.orderedIds || [];
@@ -57,6 +77,7 @@ function selectRelatedIdsFast(index, orderedPosMap, currentVideoId, candidateTag
     return true;
   };
 
+  // Strongly-connected ring mesh (+1, +2, +3, -1 => 0.00% orphans, in-degree >= 4)
   if (orderedIds.length > 4) {
     const pos = orderedPosMap.has(currentVideoId) ? orderedPosMap.get(currentVideoId) : -1;
     if (pos !== -1) {
@@ -69,11 +90,11 @@ function selectRelatedIdsFast(index, orderedPosMap, currentVideoId, candidateTag
     const tPos = primaryBucket.indexOf(currentVideoId);
     const startIdx = tPos >= 0 ? tPos + 1 : 0;
     let addedTopical = 0;
-    for (let step = 0; step < primaryBucket.length && addedTopical < 4 && pickedIds.length < 12; step++) {
+    for (let step = 0; step < primaryBucket.length && addedTopical < 4 && pickedIds.length < 8; step++) {
       if (addId(primaryBucket[(startIdx + step) % primaryBucket.length])) addedTopical++;
     }
   }
-  if (pickedIds.length < 12) {
+  if (pickedIds.length < 8) {
     const scoreById = new Map();
     const tagSlugs = [...new Set(candidateTags.map(t => slugify(t, 40, '')).filter(Boolean))];
     for (const tSlug of tagSlugs) {
@@ -87,37 +108,73 @@ function selectRelatedIdsFast(index, orderedPosMap, currentVideoId, candidateTag
     }
     const ranked = [...scoreById.entries()].sort((a, b) => b[1] - a[1]);
     for (const [vid] of ranked) {
-      if (pickedIds.length >= 12) break;
+      if (pickedIds.length >= 8) break;
       addId(vid);
     }
   }
   for (const fid of featured) {
-    if (pickedIds.length >= 12) break;
+    if (pickedIds.length >= 8) break;
     addId(fid);
   }
-  return pickedIds.slice(0, 12);
+  return pickedIds.slice(0, 8);
 }
 
-function buildStaticWatchHtml(videoId, enrichedData, index, orderedPosMap, allCompactById, categoryDescs) {
+function buildVideoTitle(title, tag) {
+  const brand = ' | LustHub';
+  const maxTitlePart = 60 - brand.length;
+  const cleaned = cleanSourceTitle(title) || String(title || '').trim();
+  if (cleaned.length > maxTitlePart) {
+    let truncated = cleaned.slice(0, maxTitlePart).trim();
+    const lastSpace = truncated.lastIndexOf(' ');
+    if (lastSpace > 20) truncated = truncated.slice(0, lastSpace);
+    return `${truncated}${brand}`;
+  }
+  const tagName = tag ? formatCategoryName(slugify(tag, 40, 'hd')) : 'HD';
+  const candidates = [
+    `${cleaned} — ${tagName} Full HD${brand}`,
+    `${cleaned} - ${tagName} Video${brand}`,
+    `Watch ${cleaned} in HD${brand}`,
+    `${cleaned} Full HD${brand}`,
+    `${cleaned}${brand}`,
+  ];
+  for (const c of candidates) {
+    if (c.length >= 34 && c.length <= 62) return c;
+  }
+  return `${cleaned} - ${tagName} HD${brand}`.slice(0, 62);
+}
+
+function buildStaticWatchHtml(videoId, enrichedData, index, orderedPosMap, allCompactById, categoryDescs, staticHubSlugSet) {
   const domain = BASE_URL;
   const allCandidateTags = enrichedData.tags || [];
   let primaryTag = allCandidateTags[0] || 'viral';
   for (const candidate of allCandidateTags) {
-    const cSlug = slugify(candidate, 40, '');
-    if (CURATED_SET.has(cSlug)) { primaryTag = candidate; break; }
+    const candidateSlug = slugify(candidate, 40, '');
+    if (CURATED_SET.has(candidateSlug)) {
+      primaryTag = candidate;
+      break;
+    }
   }
 
   const decodedTitle = cleanSourceTitle(enrichedData.title) || enrichedData.title || 'HD Adult Video';
+  let pageTitle = buildVideoTitle(decodedTitle, primaryTag);
+  if (enrichedData.seo_title && enrichedData.seo_title.length >= 28 && enrichedData.seo_title.length <= 65) {
+    const barePrefix = `${decodedTitle} |`.toLowerCase();
+    if (!enrichedData.seo_title.toLowerCase().startsWith(barePrefix) || decodedTitle.length >= 26) {
+      pageTitle = enrichedData.seo_title;
+    }
+  }
+
+  const videoSlug = enrichedData.slug || slugify(decodedTitle, 80, videoId);
+  const expectedSlug = `${videoId}-${videoSlug}`;
+  const canonicalUrl = normalizeUrl(`${domain}/v/${expectedSlug}`);
   const catSlug = CURATED_SET.has(slugify(primaryTag, 40, '')) ? slugify(primaryTag, 40, 'viral') : 'viral';
   const catName = formatCategoryName(catSlug);
-  const pageTitle = (enrichedData.seo_title && enrichedData.seo_title.length >= 28 && enrichedData.seo_title.length <= 65)
-    ? enrichedData.seo_title
-    : `${decodedTitle.slice(0, 48)} | LustHub`;
-  const videoSlug = enrichedData.slug || slugify(decodedTitle, 80, videoId);
-  const canonicalUrl = normalizeUrl(`${domain}/v/${videoId}-${videoSlug}`);
-  const metaDesc = (enrichedData.meta_description && enrichedData.meta_description.length >= 100 && enrichedData.meta_description.length <= 165)
-    ? enrichedData.meta_description
-    : `Watch ${decodedTitle} free in full HD on ${SITE_DOMAIN}. Instant mobile-ready streaming with zero account signup.`;
+
+  let metaDesc = `Watch ${decodedTitle} free in full HD on ${SITE_DOMAIN}. Instant mobile-ready streaming with fast cloud loading and zero account signup.`;
+  if (metaDesc.length > 155) metaDesc = metaDesc.slice(0, 152).replace(/\s+\S*$/, '').trim() + '...';
+  if (enrichedData.meta_description && enrichedData.meta_description.length >= 110 && enrichedData.meta_description.length <= 165) {
+    metaDesc = enrichedData.meta_description;
+  }
 
   const thumbUrl = normalizeUrl(enrichedData.thumbnail || `${domain}/assets/icons/og-image.png`);
   const embedUrl = normalizeUrl(`https://www.eporner.com/embed/${videoId}/`);
@@ -178,6 +235,7 @@ function buildStaticWatchHtml(videoId, enrichedData, index, orderedPosMap, allCo
     return { id: rid, title: c.t || '', slug: c.s || rid, thumbnail: c.th || '', duration: Number(c.du || 0), views: Number(c.vw || 0), date: c.at || '' };
   }).filter(Boolean);
 
+  // Spider-trap protection: static curated/compound tags link to /c/<slug>; raw uncurated tags link to /search?q=... (rel="nofollow")
   const uniqueTags = [];
   const seenTagSlugs = new Set();
   for (const tag of allCandidateTags) {
@@ -186,11 +244,15 @@ function buildStaticWatchHtml(videoId, enrichedData, index, orderedPosMap, allCo
     const tSlug = slugify(cleanT, 40, '');
     if (!tSlug || seenTagSlugs.has(tSlug)) continue;
     seenTagSlugs.add(tSlug);
-    uniqueTags.push({ label: cleanT, slug: tSlug, isCurated: CURATED_SET.has(tSlug) });
+    const isStaticHub = staticHubSlugSet.has(tSlug);
+    uniqueTags.push({ label: cleanT, slug: tSlug, isStaticHub });
     if (uniqueTags.length >= 8) break;
   }
   const tagsHtml = uniqueTags.length > 0
-    ? `<div class="lh-dir-pills" style="margin:14px 0;">${uniqueTags.map(t => `<a href="/c/${escapeHtml(t.slug)}"${t.isCurated ? '' : ' rel="nofollow"'} class="lh-dir-pill">${escapeHtml(t.label)}</a>`).join('')}</div>`
+    ? `<div class="lh-dir-pills" style="margin:14px 0;">${uniqueTags.map(t => t.isStaticHub
+        ? `<a href="/c/${escapeHtml(t.slug)}" class="lh-dir-pill">${escapeHtml(t.label)}</a>`
+        : `<a href="/search?q=${encodeURIComponent(t.label)}" rel="nofollow" class="lh-dir-pill">${escapeHtml(t.label)}</a>`
+      ).join('')}</div>`
     : '';
 
   const summaryParas = String(enrichedData.summary || '').split(/\n+/).map(p => p.trim()).filter(Boolean).map(p => `<p>${escapeHtml(p)}</p>`).join('');
@@ -258,8 +320,8 @@ function buildStaticWatchHtml(videoId, enrichedData, index, orderedPosMap, allCo
               <h3 style="font-family:var(--font-display);font-size:1rem;font-weight:700;margin:16px 0 8px;">Key Highlights</h3>
               <ul style="list-style:none;margin-bottom:18px;">${highlightsLi}</ul>
               ${catEditorialPara ? `<div style="padding:14px 16px;border-radius:var(--radius-ctrl);background:var(--bg-elev-2);border:1px solid var(--border);margin-bottom:18px;"><h3 style="font-family:var(--font-display);font-size:0.95rem;font-weight:700;margin-bottom:6px;">About ${escapeHtml(catName)} HD Collection</h3><p style="margin:0;font-size:0.86rem;">${escapeHtml(catEditorialPara)}</p></div>` : ''}
-              ${faqHtml ? `<h3 style="font-family:var(--font-display);font-size:1rem;font-weight:700;margin:16px 0 8px;">Frequently Asked Questions</h3><div class="lh-faq-grid" style="margin-top:8px;">${faqHtml}</div>` : ''}
-              <div style="margin-top:20px;padding-top:14px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;"><div class="lh-dir-pills">${siblingHubsHtml}</div><a href="/c/${escapeHtml(catSlug)}" style="color:var(--accent);font-weight:700;font-size:0.86rem;white-space:nowrap;">All ${escapeHtml(catName)} Videos &rarr;</a></div>
+              <div style="margin-bottom:18px;"><span style="display:block;font-size:0.76rem;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:8px;">Related US &amp; European Hubs</span><div class="lh-dir-pills">${siblingHubsHtml}</div></div>
+              ${faqHtml ? `<h3 style="font-family:var(--font-display);font-size:1rem;font-weight:700;margin:16px 0 8px;">Frequently Asked Questions</h3><div class="lh-faq-grid">${faqHtml}</div>` : ''}
             </section>
           </div>
           <aside class="lh-watch-sidebar" aria-label="Up Next and Sponsored">
@@ -270,55 +332,125 @@ function buildStaticWatchHtml(videoId, enrichedData, index, orderedPosMap, allCo
         </div>
         ${relatedGridHtml ? `<section style="margin-top:34px;" aria-label="Similar HD Videos"><div class="lh-hero-bar" style="margin-bottom:14px;"><h2 style="font-family:var(--font-display);font-size:1.3rem;font-weight:800;letter-spacing:-0.02em;">Related <span style="color:var(--accent);">${escapeHtml(catName)}</span> HD Videos</h2><a href="/c/${escapeHtml(catSlug)}" class="lh-btn">Browse All &rarr;</a></div><div class="lh-grid">${relatedGridHtml}</div></section>` : ''}`;
 
-  return {
-    fileName: `${videoId}-${videoSlug}.html`,
-    html: renderPageShell({
-      lang: 'en',
-      title: pageTitle,
-      description: metaDesc,
-      canonicalUrl,
-      ogType: 'video.other',
-      ogImage: thumbUrl,
-      ogExtraMeta: ogVideoMeta,
-      robots: 'index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1',
-      hreflangPath: null,
-      schemas: [{ '@context': 'https://schema.org', '@graph': graphItems }],
-      activeNav: catSlug === 'japanese' ? 'jav' : 'home',
-      showHeaderAd: true,
-      showBottomAd: false,
-      bodyHtml,
-    }),
-  };
+  const html = renderPageShell({
+    lang: 'en',
+    title: pageTitle,
+    description: metaDesc,
+    canonicalUrl,
+    ogType: 'video.other',
+    ogImage: thumbUrl,
+    ogExtraMeta: ogVideoMeta,
+    robots: 'index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1',
+    hreflangPath: null,
+    schemas: [{ '@context': 'https://schema.org', '@graph': graphItems }],
+    activeNav: catSlug === 'japanese' ? 'jav' : 'home',
+    showHeaderAd: true,
+    showBottomAd: false,
+    bodyHtml,
+  });
+
+  return { fileName: `${expectedSlug}.html`, html };
 }
 
-async function writeBatch(tasks, concurrency = 32) {
-  let i = 0;
+function buildCloudflareRedirects(sitemapXmlFiles) {
+  const lines = [
+    '# Legacy redirects',
+    '/video.html / 301',
+    '/video / 301',
+    '/category.html /categories 301',
+    '/category /categories 301',
+    '',
+    '# Root-scoped sitemap proxies (sitemaps.org directory scope compliance)',
+  ];
+  for (const f of sitemapXmlFiles) {
+    lines.push(`/${f} /sitemaps/${f} 200`);
+  }
+  return `${lines.join('\n')}\n`;
+}
+
+function buildCloudflareHeaders() {
+  return `/*
+  Cache-Control: public, max-age=3600, s-maxage=604800, stale-while-revalidate=2592000
+  Rating: RTA-5042-1996-1400-1577-RTA
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: SAMEORIGIN
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), accelerometer=(), gyroscope=(), magnetometer=(), interest-cohort=()
+
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+  X-Content-Type-Options: nosniff
+
+/sitemap*.xml
+  Content-Type: application/xml; charset=utf-8
+  Cache-Control: public, max-age=3600, s-maxage=21600, must-revalidate
+  X-Content-Type-Options: nosniff
+
+/sitemaps/*
+  Content-Type: application/xml; charset=utf-8
+  Cache-Control: public, max-age=3600, s-maxage=21600, must-revalidate
+  X-Content-Type-Options: nosniff
+
+/feed.xml
+  Content-Type: application/rss+xml; charset=utf-8
+  Cache-Control: public, max-age=3600, s-maxage=21600, must-revalidate
+  X-Content-Type-Options: nosniff
+
+/robots.txt
+  Content-Type: text/plain; charset=utf-8
+  Cache-Control: public, max-age=3600, s-maxage=86400, must-revalidate
+
+/404
+  X-Robots-Tag: noindex, follow
+
+/404.html
+  X-Robots-Tag: noindex, follow
+
+/saved
+  X-Robots-Tag: noindex, follow
+
+/search
+  X-Robots-Tag: noindex, follow
+
+/watch
+  X-Robots-Tag: noindex, follow
+
+/ad-wrapper
+  X-Robots-Tag: noindex, nofollow
+
+/ad-wrapper.html
+  X-Robots-Tag: noindex, nofollow
+`;
+}
+
+async function writeBatch(tasks, concurrency = 48) {
+  let idx = 0;
   let totalBytes = 0;
-  async function worker() {
-    while (true) {
-      const idx = i++;
-      if (idx >= tasks.length) break;
-      const [filePath, content] = tasks[idx];
+  const worker = async () => {
+    while (idx < tasks.length) {
+      const current = idx++;
+      const [filePath, content] = tasks[current];
       totalBytes += Buffer.byteLength(content, 'utf8');
       await writeFile(filePath, content, 'utf8');
     }
-  }
-  await Promise.all(Array.from({ length: Math.min(concurrency, tasks.length || 1) }, worker));
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, tasks.length) }, worker));
   return totalBytes;
 }
 
 async function main() {
   const t0 = performance.now();
-  const [indexRaw, catDescRaw, euLocalesRaw] = await Promise.all([
+  const [indexRaw, catDescRaw, euLocalesRaw, sitemapFilesRaw] = await Promise.all([
     readFile(path.join(ROOT, 'data', 'runtime', 'index.json'), 'utf8'),
     readFile(path.join(ROOT, 'data', 'category-descriptions.json'), 'utf8'),
     readFile(path.join(ROOT, 'data', 'eu-locales.json'), 'utf8'),
+    readdir(path.join(ROOT, 'sitemaps')),
   ]);
   const index = JSON.parse(indexRaw);
   const descriptions = JSON.parse(catDescRaw);
   const euLocales = JSON.parse(euLocalesRaw);
+  const sitemapXmlFiles = sitemapFilesRaw.filter(f => f.endsWith('.xml')).sort();
 
-  // Load all 64 shards ONCE in parallel (~25ms total) so category & top watch builds have 100% metadata
+  // Load all 64 shards ONCE in parallel (~25ms total)
   const shardsDir = path.join(ROOT, 'data', 'runtime', 'shards');
   const shardFiles = (await readdir(shardsDir)).filter(f => f.endsWith('.json'));
   const allCompactById = new Map();
@@ -331,79 +463,104 @@ async function main() {
     })
   );
 
-  // Clean stale generated watch files and create target directories
-  await rm(path.join(ROOT, 'v'), { recursive: true, force: true });
+  // Clean & recreate dist/ cleanly (ZERO internal data/, scripts/, lib/, or stale files!)
+  await rm(DIST, { recursive: true, force: true });
   const dirs = [
-    path.join(ROOT, 'assets', 'data'),
-    path.join(ROOT, 'c'),
-    path.join(ROOT, 'v'),
-    ...EU_LOCALES.map(lang => path.join(ROOT, lang, 'c')),
+    DIST,
+    path.join(DIST, 'assets', 'data'),
+    path.join(DIST, 'c'),
+    path.join(DIST, 'v'),
+    ...EU_LOCALES.map(lang => path.join(DIST, lang, 'c')),
   ];
   await Promise.all(dirs.map(d => mkdir(d, { recursive: true })));
+
+  // Copy ONLY public static assets & sitemaps into dist/ (also mirror child sitemaps at dist/ root for direct zero-hop XML serving)
+  await Promise.all([
+    cp(path.join(ROOT, 'assets'), path.join(DIST, 'assets'), { recursive: true }),
+    cp(path.join(ROOT, 'sitemaps'), path.join(DIST, 'sitemaps'), { recursive: true }),
+    ...sitemapXmlFiles.map(f => cp(path.join(ROOT, 'sitemaps', f), path.join(DIST, f))),
+    ...PUBLIC_ROOT_FILES.map(async (f) => {
+      try {
+        await cp(path.join(ROOT, f), path.join(DIST, f));
+      } catch {}
+    }),
+  ]);
+
+  // Build active static hub slug set (used to eliminate non-static /c/<random-tag> spider traps!)
+  const compoundCounts = index.compoundCounts || {};
+  const activeCompoundDefs = COMPOUND_HUB_DEFS.filter(cDef => (compoundCounts[cDef.slug] || 0) >= MIN_COMPOUND_VIDEOS);
+  const staticHubSlugSet = new Set([
+    ...CURATED_CATEGORIES,
+    ...activeCompoundDefs.map(c => c.slug),
+  ]);
 
   const tasks = [];
 
   // 1. 8 Homepages (EN + 7 EU)
-  tasks.push([path.join(ROOT, 'index.html'), renderHomePage({ lang: 'en', localeCfg: null, index })]);
+  const enHomeHtml = renderHomePage({ lang: 'en', localeCfg: null, index });
+  tasks.push([path.join(DIST, 'index.html'), enHomeHtml]);
+  tasks.push([path.join(ROOT, 'index.html'), enHomeHtml]);
   for (const lang of EU_LOCALES) {
-    tasks.push([path.join(ROOT, `${lang}.html`), renderHomePage({ lang, localeCfg: euLocales[lang], index })]);
+    tasks.push([path.join(DIST, `${lang}.html`), renderHomePage({ lang, localeCfg: euLocales[lang], index })]);
   }
 
-  // 2. 6 Discovery pages + static suggest.json
+  // 2. 6 Discovery pages + 2 Zero-Serverless Client Hydration pages (/search, /watch) + suggest.json
   const discoverPages = renderDiscoverPages(index);
   for (const [fname, html] of Object.entries(discoverPages)) {
-    tasks.push([path.join(ROOT, fname), html]);
+    tasks.push([path.join(DIST, fname), html]);
   }
-  tasks.push([path.join(ROOT, 'assets', 'data', 'suggest.json'), buildSuggestJson(index)]);
+  tasks.push([path.join(DIST, 'search.html'), renderSearchPage()]);
+  tasks.push([path.join(DIST, 'watch.html'), renderClientWatchPage()]);
+  tasks.push([path.join(DIST, 'assets', 'data', 'suggest.json'), buildSuggestJson(index)]);
 
-  // 3. 72 Core EN Categories + 172 Active Compound Hubs (244 static pages)
+  // 3. 72 Core EN Categories + All Active Compound Hubs
   for (const slug of CURATED_CATEGORIES) {
     tasks.push([
-      path.join(ROOT, 'c', `${slug}.html`),
+      path.join(DIST, 'c', `${slug}.html`),
       renderStaticCategoryPage({ slug, lang: 'en', localeCfg: null, descriptions, index, allCardsById: allCompactById }),
     ]);
   }
-  const compoundCounts = index.compoundCounts || {};
-  let compoundBuilt = 0;
-  for (const cDef of COMPOUND_HUB_DEFS) {
-    if ((compoundCounts[cDef.slug] || 0) < MIN_COMPOUND_VIDEOS) continue;
-    compoundBuilt++;
+  for (const cDef of activeCompoundDefs) {
     tasks.push([
-      path.join(ROOT, 'c', `${cDef.slug}.html`),
+      path.join(DIST, 'c', `${cDef.slug}.html`),
       renderStaticCategoryPage({ slug: cDef.slug, lang: 'en', localeCfg: null, descriptions, index, allCardsById: allCompactById }),
     ]);
   }
 
-  // 4. 448 Localized EU Category Hubs (7 languages × 64 EU_LOCALIZED_CATEGORIES)
+  // 4. 448 Localized EU Category Hubs (7 languages x 64 EU_LOCALIZED_CATEGORIES)
   for (const lang of EU_LOCALES) {
     const localeCfg = euLocales[lang];
     for (const slug of EU_LOCALIZED_CATEGORIES) {
       tasks.push([
-        path.join(ROOT, lang, 'c', `${slug}.html`),
+        path.join(DIST, lang, 'c', `${slug}.html`),
         renderStaticCategoryPage({ slug, lang, localeCfg, descriptions, index, allCardsById: allCompactById }),
       ]);
     }
   }
 
-  // 5. Top 1,500 Hottest Watch Pages (v/<id>-<slug>.html)
+  // 5. 100% of Verified Catalog Watch Pages (dist/v/<id>-<slug>.html -> 0 Serverless Functions!)
   const orderedIds = index.orderedIds || [];
   const orderedPosMap = new Map(orderedIds.map((id, i) => [id, i]));
   let watchBuilt = 0;
-  for (const vid of orderedIds.slice(0, TOP_STATIC_WATCH_COUNT)) {
+  for (const vid of orderedIds.slice(0, STATIC_WATCH_LIMIT)) {
     const raw = allCompactById.get(vid);
     const expanded = expandRuntimeVideo(raw);
     if (!expanded) continue;
-    const { fileName, html } = buildStaticWatchHtml(vid, expanded, index, orderedPosMap, allCompactById, descriptions);
+    const { fileName, html } = buildStaticWatchHtml(vid, expanded, index, orderedPosMap, allCompactById, descriptions, staticHubSlugSet);
     if (!/^[a-zA-Z0-9_-]{5,120}\.html$/.test(fileName)) continue;
-    tasks.push([path.join(ROOT, 'v', fileName), html]);
+    tasks.push([path.join(DIST, 'v', fileName), html]);
     watchBuilt++;
   }
 
-  const totalBytes = await writeBatch(tasks, 32);
+  // 6. Cloudflare Pages native _redirects & _headers (100% parity with vercel.json)
+  tasks.push([path.join(DIST, '_redirects'), buildCloudflareRedirects(sitemapXmlFiles)]);
+  tasks.push([path.join(DIST, '_headers'), buildCloudflareHeaders()]);
+
+  const totalBytes = await writeBatch(tasks, 48);
   const elapsed = ((performance.now() - t0) / 1000).toFixed(2);
   console.log(
-    `Built ${tasks.length} static CDN files in ${elapsed}s (${(totalBytes / 1024 / 1024).toFixed(2)} MB total): ` +
-    `8 homes, 6 discovery + suggest.json, ${CURATED_CATEGORIES.length} core EN + ${compoundBuilt} compound + ${EU_LOCALES.length * EU_LOCALIZED_CATEGORIES.length} EU hubs, ${watchBuilt} hot watch pages.`
+    `Built ${tasks.length} Zero-Serverless static files into dist/ in ${elapsed}s (${(totalBytes / 1024 / 1024).toFixed(2)} MB generated): ` +
+    `8 homes, 6 discovery + /search + /watch + suggest.json, ${CURATED_CATEGORIES.length} core EN + ${activeCompoundDefs.length} compound + ${EU_LOCALES.length * EU_LOCALIZED_CATEGORIES.length} EU hubs, ${watchBuilt} watch pages (100% catalog).`
   );
 }
 

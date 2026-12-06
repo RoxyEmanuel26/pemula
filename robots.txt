@@ -93,15 +93,29 @@ Disallow: /
 User-agent: YisouSpider
 Disallow: /
 
-User-agent: Yandex
-Disallow: /
-
-User-agent: YandexBot
-Disallow: /
-
 # ==============================================
 # 2. ALLOW LEGITIMATE US & EUROPEAN SEARCH ENGINES
 # ==============================================
+User-agent: Yandex
+User-agent: YandexBot
+Allow: /
+Allow: /c/
+Allow: /v/
+Allow: /sitemaps/
+Allow: /sitemap_index.xml
+Allow: /sitemap.xml
+Allow: /feed.xml
+Disallow: /api/
+Disallow: /search
+Disallow: /watch
+Disallow: /saved
+Disallow: /ad-wrapper
+Disallow: /*?page=
+Disallow: /*?order=
+Disallow: /*?q=
+Disallow: /*?ref=
+Crawl-delay: 2
+
 User-agent: Googlebot
 Allow: /
 Allow: /c/

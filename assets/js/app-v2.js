@@ -331,19 +331,28 @@
     return num > 0 ? String(num) : '';
   }
 
+  function reinsertNativeBanner(targetGrid, nativeWrap) {
+    if (!nativeWrap || !targetGrid) return;
+    const cards = targetGrid.querySelectorAll('.lh-card');
+    if (cards.length >= 12) cards[11].after(nativeWrap);
+    else if (cards.length > 0) targetGrid.appendChild(nativeWrap);
+  }
+
   function initHomeFilters() {
     const grid = document.getElementById('lhHomeGrid');
     const filterBar = document.getElementById('lhHomeFilters');
     const loadMoreBtn = document.getElementById('lhLoadMoreBtn');
     if (!grid) return;
 
-    const initialSsrHtml = grid.innerHTML;
+    const nativeWrap = grid.querySelector('.lh-native-wrap');
+    const initialCardsHtml = [...grid.querySelectorAll('.lh-card')].map(el => el.outerHTML).join('');
     let activeQuery = 'all';
     let activeOrder = 'top-weekly';
     let currentPage = 1;
 
     async function fetchLiveVideos(query, order, page, append) {
       if (!append) {
+        if (nativeWrap && nativeWrap.parentNode === grid) nativeWrap.remove();
         grid.innerHTML = Array.from({ length: 12 }, () => '<div class="lh-skeleton-card"></div>').join('');
       }
       try {
@@ -363,10 +372,16 @@
         }));
         const html = items.map(renderCardHtml).join('');
         if (append) grid.insertAdjacentHTML('beforeend', html);
-        else grid.innerHTML = html || '<div class="lh-empty-box">No videos found for this filter.</div>';
+        else {
+          grid.innerHTML = html || '<div class="lh-empty-box">No videos found for this filter.</div>';
+          reinsertNativeBanner(grid, nativeWrap);
+        }
         syncSavedUI();
       } catch {
-        if (!append) grid.innerHTML = initialSsrHtml;
+        if (!append) {
+          grid.innerHTML = initialCardsHtml;
+          reinsertNativeBanner(grid, nativeWrap);
+        }
       }
     }
 
@@ -382,7 +397,9 @@
         activeOrder = ord;
         currentPage = 1;
         if (btn.getAttribute('data-ssr-default') === '1') {
-          grid.innerHTML = initialSsrHtml;
+          if (nativeWrap && nativeWrap.parentNode === grid) nativeWrap.remove();
+          grid.innerHTML = initialCardsHtml;
+          reinsertNativeBanner(grid, nativeWrap);
           syncSavedUI();
           return;
         }
@@ -411,12 +428,14 @@
     const loadBtn = document.getElementById('lhCatLoadMoreBtn');
     const sortSel = document.getElementById('lhCatSortSelect');
     const queryTerm = grid.getAttribute('data-cat-query') || 'viral';
-    const initialHtml = grid.innerHTML;
+    const nativeWrap = grid.querySelector('.lh-native-wrap');
+    const initialCardsHtml = [...grid.querySelectorAll('.lh-card')].map(el => el.outerHTML).join('');
     let activeOrder = 'most-popular';
     let currentPage = 1;
 
     async function fetchCatVideos(order, page, append) {
       if (!append) {
+        if (nativeWrap && nativeWrap.parentNode === grid) nativeWrap.remove();
         grid.innerHTML = Array.from({ length: 12 }, () => '<div class="lh-skeleton-card"></div>').join('');
       }
       try {
@@ -436,10 +455,16 @@
         }));
         const html = items.map(renderCardHtml).join('');
         if (append) grid.insertAdjacentHTML('beforeend', html);
-        else grid.innerHTML = html || '<div class="lh-empty-box">No videos found.</div>';
+        else {
+          grid.innerHTML = html || '<div class="lh-empty-box">No videos found.</div>';
+          reinsertNativeBanner(grid, nativeWrap);
+        }
         syncSavedUI();
       } catch {
-        if (!append) grid.innerHTML = initialHtml;
+        if (!append) {
+          grid.innerHTML = initialCardsHtml;
+          reinsertNativeBanner(grid, nativeWrap);
+        }
       }
     }
 
@@ -454,7 +479,9 @@
         activeOrder = sortSel.value || 'most-popular';
         currentPage = 1;
         if (activeOrder === 'most-popular') {
-          grid.innerHTML = initialHtml;
+          if (nativeWrap && nativeWrap.parentNode === grid) nativeWrap.remove();
+          grid.innerHTML = initialCardsHtml;
+          reinsertNativeBanner(grid, nativeWrap);
           syncSavedUI();
           return;
         }
@@ -738,6 +765,7 @@
     const shareBtn = document.getElementById('lhShareCopyBtn');
     const upNextEl = document.getElementById('lhCwUpNext');
     const relatedEl = document.getElementById('lhCwRelated');
+    const nextBtn = document.getElementById('lhCwNextBtn');
 
     if (!rawId || rawId.length < 5) {
       if (titleEl) titleEl.textContent = 'Video Not Found';
@@ -819,6 +847,9 @@
       .then(r => (r && r.ok ? r.json() : null))
       .then(data => {
         const list = (data?.videos || []).filter(x => x && x.id !== rawId).slice(0, 12);
+        if (nextBtn && list.length > 0) {
+          nextBtn.href = buildClientWatchHref(list[0].id, list[0].title);
+        }
         if (upNextEl) {
           upNextEl.innerHTML = list.slice(0, 4).map(c => {
             const href = buildClientWatchHref(c.id, c.title);

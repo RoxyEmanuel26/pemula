@@ -1,32 +1,31 @@
 /**
  * =============================================
- *  AD-MANAGER.JS — Pure Adsterra High-RPM Engine (V3.1)
+ *  AD-MANAGER.JS — Pure Adsterra High-RPM Engine (V3.2)
  * =============================================
- *  - 100% dedicated to Adsterra (Monetag removed to stop Popunder click stealing)
- *  - Floating Telegram overlay removed so Adsterra Social Bar gets unobstructed visibility
- *  - Lazy-loads only high-viewability banner slots via IntersectionObserver (250px margin)
- *  - Ready for optional Adsterra Direct Link & Native Banner expansion
+ *  - 100% dedicated to Adsterra (Popunder + Social Bar + Native Banner 4:1 + Smartlink + 300x250 Banners)
+ *  - Zero low-CTR header banners (#adBannerHeader removed to prevent CPM dilution)
+ *  - Lazy-loads only high-viewability 300x250 slots via IntersectionObserver (250px margin)
+ *  - Guards against duplicate Native Banner injection when already pre-rendered in static HTML
  * =============================================
  */
 
 (function () {
     'use strict';
 
-    const isMobile = window.innerWidth <= 768;
-
     const CONFIG = {
         banners: {
-            'adBannerHeader': isMobile ? { key: 'b4098414038eec40a67a510f705d522d', w: 320, h: 50 } : { key: 'a22a095a961b0e9bf7dca3a14c69934c', w: 728, h: 90 },
             'adBannerContent': { key: '7b1a83c331bba9ffca5578fa5f7e56c7', w: 300, h: 250 },
-            'adBannerIngrid': isMobile ? { key: '7b1a83c331bba9ffca5578fa5f7e56c7', w: 300, h: 250 } : { key: 'a22a095a961b0e9bf7dca3a14c69934c', w: 728, h: 90 },
             'playerAdSide': { key: '7b1a83c331bba9ffca5578fa5f7e56c7', w: 300, h: 250 }
         },
         scripts: {
             popunder: ['https://sufae.com/1/c47178ac0d23a0bd87322accefde9fc7'],
             socialbar: ['https://carwheelcn.com/14/88d720634f18389c613c9ccab28cea5f']
         },
-        directLink: '',
-        nativeBanner: { script: '', containerId: '' }
+        directLink: 'https://apiguinee.org/4/e1c2395d627677a3e5c9287579e151ea',
+        nativeBanner: {
+            script: 'https://carwheelcn.com/21/cd0dbf842c5869c64f306518743c7bad',
+            containerId: 'container-cd0dbf842c5869c64f306518743c7bad'
+        }
     };
 
     function loadAdsterraDeferred(containerId, key, width, height) {
@@ -45,16 +44,20 @@
 
     function initNativeBanner() {
         const nb = CONFIG.nativeBanner;
+        if (!nb.script || !nb.containerId) return;
+        // Never double-inject if Native Banner 4:1 is already pre-rendered in static HTML
+        if (document.getElementById(nb.containerId)) return;
         const host = document.getElementById('adNativeSlot');
-        if (!host || !nb.script || !nb.containerId) return;
-        const div = document.createElement('div');
-        div.id = nb.containerId;
-        host.appendChild(div);
+        if (!host) return;
         const s = document.createElement('script');
         s.async = true;
+        s.setAttribute('fetchpriority', 'high');
         s.setAttribute('data-cfasync', 'false');
         s.src = nb.script;
         host.appendChild(s);
+        const div = document.createElement('div');
+        div.id = nb.containerId;
+        host.appendChild(div);
     }
 
     let adObserver = null;

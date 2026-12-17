@@ -32,7 +32,7 @@ import {
   createVideoObjectSchema,
   createBreadcrumbSchema,
 } from './lib/schema.js';
-import { renderPageShell, renderVideoCard } from './lib/ui-shell.js';
+import { renderPageShell, renderVideoCard, ADSTERRA_SMARTLINK, renderNativeBannerHtml } from './lib/ui-shell.js';
 import { renderHomePage } from './lib/home-renderer.js';
 import { renderDiscoverPages, buildSuggestJson } from './lib/discover-renderer.js';
 import { renderStaticCategoryPage } from './lib/category-static-renderer.js';
@@ -257,6 +257,8 @@ function buildStaticWatchHtml(videoId, enrichedData, index, orderedPosMap, allCo
   }
 
   const relatedGridHtml = relatedCards.map((c, idx) => renderVideoCard(c, idx + 4)).join('');
+  const nextCard = relatedCards[0] || null;
+  const nextVideoHref = nextCard ? `/v/${nextCard.id}-${nextCard.slug || nextCard.id}` : `/c/${catSlug}`;
   const ogVideoMeta = `<meta property="og:video" content="${escapeHtml(embedUrl)}">`;
 
   const bodyHtml = `
@@ -285,10 +287,15 @@ function buildStaticWatchHtml(videoId, enrichedData, index, orderedPosMap, allCo
           <button type="button" class="lh-btn lh-ic lh-ic-shr" id="lhShareCopyBtn" data-copy-url="${escapeHtml(canonicalUrl)}"><span>Share</span></button>
         </div>
       </div>
+      <div class="lh-watch-cta-bar">
+        <a href="${ADSTERRA_SMARTLINK}" target="_blank" rel="noopener noreferrer sponsored" class="lh-btn lh-btn-primary lh-ic lh-ic-dl"><span>Download HD</span></a>
+        <a href="${ADSTERRA_SMARTLINK}" target="_blank" rel="noopener noreferrer sponsored" class="lh-btn lh-btn-4k lh-ic lh-ic-bolt"><span>Fast 4K Server</span></a>
+        <a href="${escapeHtml(nextVideoHref)}" class="lh-btn lh-btn-next lh-ic lh-ic-next"><span>Next Video</span></a>
+      </div>
       <p class="lh-w-desc">${escapeHtml(metaDesc)}</p>
       ${tagsHtml}
     </div>
-    <div id="adNativeSlot"></div>
+    ${renderNativeBannerHtml('lh-native-watch')}
     <section class="lh-section-card lh-ov">
       <h2>Video Overview</h2>
       ${summaryParas}

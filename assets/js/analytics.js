@@ -131,8 +131,8 @@
                 return;
             }
 
-            // 4. Track Ad Clicks (fallbacks or ad slots)
-            var adLink = target.closest('.ad-space, .player-ad-slot, .banner-img, a[href*="carwheelcn.com"], a[href*="sufae.com"]');
+            // 4. Track Ad Clicks (Native Banner, Smartlink, banners & ad slots)
+            var adLink = target.closest('.ad-space, .lh-native-wrap, .player-ad-slot, .banner-img, a[href*="carwheelcn.com"], a[href*="sufae.com"], a[href*="apiguinee.org"]');
             if (adLink) {
                 window.trackEvent('ad_clicked', {
                     ad_container_id: adLink.id || adLink.className || 'unknown-ad-slot',

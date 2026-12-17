@@ -17,7 +17,8 @@ import path from 'node:path';
 import {
   BASE_URL,
   SITE_DOMAIN,
-  CURATED_CATEGORIES,
+  PRIMARY_GLOBAL_CATEGORIES,
+  REGIONAL_REDIRECT_MAP,
   EU_LOCALES,
   EU_LOCALIZED_CATEGORIES,
   US_EU_CATEGORIES,
@@ -25,12 +26,16 @@ import {
   normalizeUrl,
   escapeHtml,
   cleanSourceTitle,
+  extractJavCode,
+  humanizeCopy,
   slugify,
   formatCategoryName,
   formatHumanDuration,
   formatDurationBadge,
+  createWebPageSchema,
   createVideoObjectSchema,
   createBreadcrumbSchema,
+  buildGraphSchema,
 } from './lib/schema.js';
 import { renderPageShell, renderVideoCard, ADSTERRA_SMARTLINK, renderNativeBannerHtml } from './lib/ui-shell.js';
 import { renderHomePage } from './lib/home-renderer.js';
@@ -41,7 +46,7 @@ import { COMPOUND_HUB_DEFS, MIN_COMPOUND_VIDEOS } from './lib/taxonomy.js';
 
 const ROOT = process.cwd();
 const DIST = path.join(ROOT, 'dist');
-const CURATED_SET = new Set(CURATED_CATEGORIES);
+const CURATED_SET = new Set(PRIMARY_GLOBAL_CATEGORIES);
 const STATIC_WATCH_LIMIT = Math.min(Math.max(parseInt(process.env.STATIC_WATCH_LIMIT || '10000', 10) || 10000, 0), 14000);
 
 const PUBLIC_ROOT_FILES = [
@@ -124,28 +129,34 @@ function selectRelatedIdsFast(index, orderedPosMap, currentVideoId, candidateTag
   return pickedIds.slice(0, 6);
 }
 
-function buildVideoTitle(title, tag) {
+function buildVideoTitle(title, tag, durationSec = 0, javCode = null) {
   const brand = ' | LustHub';
   const maxTitlePart = 60 - brand.length;
-  const cleaned = cleanSourceTitle(title) || String(title || '').trim();
-  if (cleaned.length > maxTitlePart) {
-    let truncated = cleaned.slice(0, maxTitlePart).trim();
+  let core = humanizeCopy(cleanSourceTitle(title) || String(title || '').trim());
+  const is4k = /\b(4k|2160p|uhd)\b/i.test(core);
+  const durMin = durationSec >= 60 ? Math.round(durationSec / 60) : 0;
+  const specSuffix = is4k ? ' (4K UHD)' : (durMin > 0 ? ` (${durMin}m HD)` : ' (Full HD)');
+
+  if (javCode) {
+    const [prefix, num] = javCode.split('-');
+    const spacedRe = new RegExp(`\\b${prefix}\\s+${num}\\b`, 'i');
+    if (spacedRe.test(core)) {
+      core = core.replace(spacedRe, javCode);
+    } else if (!core.toUpperCase().includes(javCode)) {
+      core = `${javCode} ${core}`;
+    }
+  }
+
+  if (core.length > maxTitlePart) {
+    let truncated = core.slice(0, maxTitlePart).trim();
     const lastSpace = truncated.lastIndexOf(' ');
     if (lastSpace > 20) truncated = truncated.slice(0, lastSpace);
     return `${truncated}${brand}`;
   }
-  const tagName = tag ? formatCategoryName(slugify(tag, 40, 'hd')) : 'HD';
-  const candidates = [
-    `${cleaned} — ${tagName} Full HD${brand}`,
-    `${cleaned} - ${tagName} Video${brand}`,
-    `Watch ${cleaned} in HD${brand}`,
-    `${cleaned} Full HD${brand}`,
-    `${cleaned}${brand}`,
-  ];
-  for (const c of candidates) {
-    if (c.length >= 34 && c.length <= 62) return c;
+  if (!/\b(?:f?hd|4k|uhd)\b/i.test(core) && (core.length + specSuffix.length) <= maxTitlePart) {
+    return `${core}${specSuffix}${brand}`;
   }
-  return `${cleaned} - ${tagName} HD${brand}`.slice(0, 62);
+  return `${core}${brand}`.slice(0, 62);
 }
 
 function buildStaticWatchHtml(videoId, enrichedData, index, orderedPosMap, allCompactById, staticHubSlugSet, siblingCache) {
@@ -161,11 +172,15 @@ function buildStaticWatchHtml(videoId, enrichedData, index, orderedPosMap, allCo
   }
 
   const decodedTitle = cleanSourceTitle(enrichedData.title) || enrichedData.title || 'HD Adult Video';
-  let pageTitle = buildVideoTitle(decodedTitle, primaryTag);
+  const durationSec = Number(enrichedData.duration || 0);
+  const javCode = extractJavCode(decodedTitle) || extractJavCode(enrichedData.seo_title || '');
+  let pageTitle = buildVideoTitle(decodedTitle, primaryTag, durationSec, javCode);
   if (enrichedData.seo_title && enrichedData.seo_title.length >= 28 && enrichedData.seo_title.length <= 65) {
+    const cleanSeo = humanizeCopy(cleanSourceTitle(enrichedData.seo_title));
     const barePrefix = `${decodedTitle} |`.toLowerCase();
-    if (!enrichedData.seo_title.toLowerCase().startsWith(barePrefix) || decodedTitle.length >= 26) {
-      pageTitle = enrichedData.seo_title;
+    const hasJavIfNeeded = !javCode || cleanSeo.toUpperCase().includes(javCode);
+    if (hasJavIfNeeded && cleanSeo && (!cleanSeo.toLowerCase().startsWith(barePrefix) || decodedTitle.length >= 26)) {
+      pageTitle = cleanSeo;
     }
   }
 
@@ -175,21 +190,27 @@ function buildStaticWatchHtml(videoId, enrichedData, index, orderedPosMap, allCo
   const catSlug = CURATED_SET.has(slugify(primaryTag, 40, '')) ? slugify(primaryTag, 40, 'viral') : 'viral';
   const catName = formatCategoryName(catSlug);
 
-  let metaDesc = `Watch ${decodedTitle} free in full HD on ${SITE_DOMAIN}. Instant mobile-ready streaming with fast cloud loading and zero account signup.`;
+  let metaDesc = `Watch ${decodedTitle} free in full HD on ${SITE_DOMAIN}. Instant mobile and desktop playback with zero account signup.`;
   if (metaDesc.length > 155) metaDesc = metaDesc.slice(0, 152).replace(/\s+\S*$/, '').trim() + '...';
   if (enrichedData.meta_description && enrichedData.meta_description.length >= 110 && enrichedData.meta_description.length <= 165) {
-    metaDesc = enrichedData.meta_description;
+    metaDesc = humanizeCopy(enrichedData.meta_description);
   }
 
   const thumbUrl = normalizeUrl(enrichedData.thumbnail || `${domain}/assets/icons/og-image.png`);
   const embedUrl = normalizeUrl(`https://www.eporner.com/embed/${videoId}/`);
-  const durationSec = Number(enrichedData.duration || 0);
   const durationBadge = formatDurationBadge(durationSec);
   const humanDur = formatHumanDuration(durationSec);
+  const is4k = /\b(4k|2160p|uhd)\b/i.test(`${decodedTitle} ${allCandidateTags.join(' ')}`);
+  const qualityBadge = is4k ? '4K UHD' : '1080p HD';
   const viewCountRaw = Number(enrichedData.views || 0);
   const uploadDateRaw = enrichedData.generated_at || '';
   const publishedDay = uploadDateRaw ? String(uploadDateRaw).slice(0, 10) : '';
 
+  const webPageNode = createWebPageSchema({
+    url: canonicalUrl,
+    name: pageTitle,
+    inLanguage: 'en',
+  });
   const videoObject = createVideoObjectSchema({}, {
     canonicalUrl,
     title: decodedTitle,
@@ -201,21 +222,23 @@ function buildStaticWatchHtml(videoId, enrichedData, index, orderedPosMap, allCo
     uploadDate: uploadDateRaw,
     views: viewCountRaw,
   });
-  const breadcrumbList = createBreadcrumbSchema([
-    { name: 'Home', url: '/' },
-    { name: `${catName} Videos`, url: `/c/${catSlug}` },
-    { name: decodedTitle, url: canonicalUrl },
-  ]);
-  delete breadcrumbList['@context'];
+  const breadcrumbList = createBreadcrumbSchema(
+    [
+      { name: 'Home', url: '/' },
+      { name: `${catName} Videos`, url: `/c/${catSlug}` },
+      { name: decodedTitle, url: canonicalUrl },
+    ],
+    canonicalUrl
+  );
 
-  const graphItems = [videoObject, breadcrumbList];
+  const graphItems = [webPageNode, videoObject, breadcrumbList];
   if (Array.isArray(enrichedData.faq) && enrichedData.faq.length > 0) {
     graphItems.push({
       '@type': 'FAQPage',
       'mainEntity': enrichedData.faq.map(f => ({
         '@type': 'Question',
-        'name': f.question,
-        'acceptedAnswer': { '@type': 'Answer', 'text': f.answer },
+        'name': humanizeCopy(f.question),
+        'acceptedAnswer': { '@type': 'Answer', 'text': humanizeCopy(f.answer) },
       })),
     });
   }
@@ -246,9 +269,9 @@ function buildStaticWatchHtml(videoId, enrichedData, index, orderedPosMap, allCo
       ).join('')}</div>`
     : '';
 
-  const summaryParas = String(enrichedData.summary || '').split(/\n+/).map(p => p.trim()).filter(Boolean).map(p => `<p>${escapeHtml(p)}</p>`).join('');
-  const highlightsLi = (enrichedData.highlights || []).map(h => `<li>${escapeHtml(h)}</li>`).join('');
-  const faqHtml = (enrichedData.faq || []).map(f => `<div class="lh-faq-item"><h3>${escapeHtml(f.question)}</h3><p>${escapeHtml(f.answer)}</p></div>`).join('');
+  const summaryParas = humanizeCopy(enrichedData.summary || '').split(/\n+/).map(p => p.trim()).filter(Boolean).map(p => `<p>${escapeHtml(p)}</p>`).join('');
+  const highlightsLi = (enrichedData.highlights || []).map(h => `<li>${escapeHtml(humanizeCopy(h))}</li>`).join('');
+  const faqHtml = (enrichedData.faq || []).map(f => `<div class="lh-faq-item"><h3>${escapeHtml(humanizeCopy(f.question))}</h3><p>${escapeHtml(humanizeCopy(f.answer))}</p></div>`).join('');
 
   let siblingHubsHtml = siblingCache.get(catSlug);
   if (!siblingHubsHtml) {
@@ -266,10 +289,10 @@ function buildStaticWatchHtml(videoId, enrichedData, index, orderedPosMap, allCo
 <div class="lh-watch-layout" id="lhWatchLayout">
   <div class="lh-watch-primary">
     <div class="lh-player-shell">
-      <div class="lh-player-facade" role="button" tabindex="0" data-lh-player-facade="1" data-video-id="${escapeHtml(videoId)}" data-embed="${escapeHtml(embedUrl)}" data-title="${escapeHtml(decodedTitle)}" data-duration="${escapeHtml(durationBadge)}" aria-label="Play ${escapeHtml(decodedTitle)}">
+      <div class="lh-player-facade" role="button" tabindex="0" data-lh-player-facade="1" data-video-id="${escapeHtml(videoId)}" data-embed="${escapeHtml(embedUrl)}" data-title="${escapeHtml(decodedTitle)}" data-duration="${escapeHtml(durationBadge)}">
         <img src="${escapeHtml(thumbUrl)}" alt="${escapeHtml(decodedTitle)}" fetchpriority="high" width="1280" height="720">
-        <button type="button" class="lh-play-circle" aria-label="Play HD Video"></button>
-        ${durationBadge ? `<span class="lh-badge-dur lh-p-dur">${escapeHtml(durationBadge)}</span>` : ''}
+        <button type="button" class="lh-play-circle" aria-label="Play"></button>
+        <div class="lh-facade-bar"><span class="lh-facade-pill">${escapeHtml(qualityBadge)} &bull; Play Free</span>${durationBadge ? `<span class="lh-badge-dur lh-p-dur">${escapeHtml(durationBadge)}</span>` : ''}</div>
       </div>
       <noscript><iframe src="${escapeHtml(embedUrl)}" allowfullscreen loading="lazy" title="${escapeHtml(decodedTitle)}"></iframe></noscript>
     </div>
@@ -290,26 +313,28 @@ function buildStaticWatchHtml(videoId, enrichedData, index, orderedPosMap, allCo
       <div class="lh-watch-cta-bar">
         <a href="${ADSTERRA_SMARTLINK}" target="_blank" rel="noopener noreferrer sponsored" class="lh-btn lh-btn-primary lh-ic lh-ic-dl"><span>Download HD</span></a>
         <a href="${ADSTERRA_SMARTLINK}" target="_blank" rel="noopener noreferrer sponsored" class="lh-btn lh-btn-4k lh-ic lh-ic-bolt"><span>Fast 4K Server</span></a>
-        <a href="${escapeHtml(nextVideoHref)}" class="lh-btn lh-btn-next lh-ic lh-ic-next"><span>Next Video</span></a>
+        <a href="${escapeHtml(nextVideoHref)}" id="lhNextVideoBtn" class="lh-btn lh-btn-next lh-ic lh-ic-next" title="Next Video (N)"><span>Next Video</span></a>
       </div>
       <p class="lh-w-desc">${escapeHtml(metaDesc)}</p>
       ${tagsHtml}
     </div>
     ${renderNativeBannerHtml('lh-native-watch')}
-    <section class="lh-section-card lh-ov">
-      <h2>Video Overview</h2>
+    <details class="lh-section-card lh-ov lh-ov-details" open>
+      <summary class="lh-ov-summary"><h2>Video Overview &amp; Specs</h2><span class="lh-ov-chev" aria-hidden="true"></span></summary>
+      <div class="lh-ov-body">
       ${summaryParas}
       <div class="lh-specs-grid">
         <div class="lh-spec-tile"><span class="lh-spec-label">Category</span><a href="/c/${escapeHtml(catSlug)}" class="lh-spec-value lh-accent-txt">${escapeHtml(catName)}</a></div>
         ${humanDur ? `<div class="lh-spec-tile"><span class="lh-spec-label">Runtime</span><span class="lh-spec-value">${escapeHtml(humanDur)}</span></div>` : ''}
         ${viewCountRaw > 0 ? `<div class="lh-spec-tile"><span class="lh-spec-label">Views</span><span class="lh-spec-value">${viewCountRaw.toLocaleString('en-US')}</span></div>` : ''}
         ${publishedDay ? `<div class="lh-spec-tile"><span class="lh-spec-label">Published</span><span class="lh-spec-value">${escapeHtml(publishedDay)}</span></div>` : ''}
-        <div class="lh-spec-tile"><span class="lh-spec-label">Format</span><span class="lh-spec-value">1080p HD &bull; 18+</span></div>
+        <div class="lh-spec-tile"><span class="lh-spec-label">Format</span><span class="lh-spec-value">${escapeHtml(qualityBadge)} &bull; 18+</span></div>
       </div>
       ${highlightsLi ? `<h3 class="lh-h3">Key Highlights</h3><ul class="lh-hl">${highlightsLi}</ul>` : ''}
       <div class="lh-sub-wrap"><span class="lh-sub-lbl">Related Hubs</span><div class="lh-dir-pills">${siblingHubsHtml}</div></div>
       ${faqHtml ? `<h3 class="lh-h3">Frequently Asked Questions</h3><div class="lh-faq-grid">${faqHtml}</div>` : ''}
-    </section>
+      </div>
+    </details>
   </div>
   <aside class="lh-watch-sidebar" aria-label="Up Next">
     <div class="lh-ad-slot-player-side ad-space" id="playerAdSide"></div>
@@ -330,8 +355,8 @@ ${relatedGridHtml ? `<section class="lh-rel-sec" aria-label="Related HD Videos">
     ogExtraMeta: ogVideoMeta,
     robots: 'index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1',
     hreflangPath: null,
-    schemas: [{ '@context': 'https://schema.org', '@graph': graphItems }],
-    activeNav: catSlug === 'japanese' ? 'jav' : 'home',
+    schemas: [buildGraphSchema(graphItems)],
+    activeNav: catSlug === 'japanese' ? 'jav' : (is4k ? '4k' : 'home'),
     showHeaderAd: false,
     showBottomAd: false,
     compactHead: true,
@@ -349,6 +374,9 @@ function buildCloudflareRedirects(sitemapXmlFiles) {
     '/video / 301',
     '/category.html /categories 301',
     '/category /categories 301',
+    '',
+    '# Regional archive 301 redirects (Tier-1 international consolidation)',
+    ...Object.entries(REGIONAL_REDIRECT_MAP).map(([src, dst]) => `/c/${src} ${dst} 301`),
     '',
     '# Root-scoped sitemap proxies (sitemaps.org directory scope compliance)',
   ];
@@ -487,7 +515,7 @@ async function main() {
   const compoundCounts = index.compoundCounts || {};
   const activeCompoundDefs = COMPOUND_HUB_DEFS.filter(cDef => (compoundCounts[cDef.slug] || 0) >= MIN_COMPOUND_VIDEOS);
   const staticHubSlugSet = new Set([
-    ...CURATED_CATEGORIES,
+    ...PRIMARY_GLOBAL_CATEGORIES,
     ...activeCompoundDefs.map(c => c.slug),
   ]);
 
@@ -510,8 +538,8 @@ async function main() {
   tasks.push([path.join(DIST, 'watch.html'), renderClientWatchPage()]);
   tasks.push([path.join(DIST, 'assets', 'data', 'suggest.json'), buildSuggestJson(index)]);
 
-  // 3. 72 Core EN Categories + All Active Compound Hubs
-  for (const slug of CURATED_CATEGORIES) {
+  // 3. 64 Core Global EN Categories + All Active Compound Hubs (0 regional ID hubs!)
+  for (const slug of PRIMARY_GLOBAL_CATEGORIES) {
     tasks.push([
       path.join(DIST, 'c', `${slug}.html`),
       renderStaticCategoryPage({ slug, lang: 'en', localeCfg: null, descriptions, index, allCardsById: allCompactById }),
@@ -557,8 +585,8 @@ async function main() {
   const totalBytes = await writeBatch(tasks, 48);
   const elapsed = ((performance.now() - t0) / 1000).toFixed(2);
   console.log(
-    `Built ${tasks.length} Ultra-Slim V3 static files into dist/ in ${elapsed}s (${(totalBytes / 1024 / 1024).toFixed(2)} MB generated): ` +
-    `8 homes, 6 discovery + /search + /watch + suggest.json, ${CURATED_CATEGORIES.length} core EN + ${activeCompoundDefs.length} compound + ${EU_LOCALES.length * EU_LOCALIZED_CATEGORIES.length} EU hubs, ${watchBuilt} watch pages (100% catalog).`
+    `Built ${tasks.length} V4.0 static files into dist/ in ${elapsed}s (${(totalBytes / 1024 / 1024).toFixed(2)} MB generated): ` +
+    `8 homes, 7 discovery (incl. /4k) + /search + /watch + suggest.json, ${PRIMARY_GLOBAL_CATEGORIES.length} core EN + ${activeCompoundDefs.length} compound + ${EU_LOCALES.length * EU_LOCALIZED_CATEGORIES.length} EU hubs, ${watchBuilt} watch pages (100% catalog).`
   );
 }
 

@@ -10,7 +10,7 @@
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
-  CURATED_CATEGORIES,
+  PRIMARY_GLOBAL_CATEGORIES,
   cleanSourceTitle,
   extractJavCode,
   isSpamVideoTitle,
@@ -20,7 +20,7 @@ import {
 import { SHARD_COUNT, getShardKey } from '../lib/runtime-store.js';
 import { COMPOUND_HUB_DEFS, MIN_COMPOUND_VIDEOS } from '../lib/taxonomy.js';
 
-const CURATED_SET = new Set(CURATED_CATEGORIES);
+const CURATED_SET = new Set(PRIMARY_GLOBAL_CATEGORIES);
 const MAX_ACTIVE_CATALOG = Math.min(Math.max(parseInt(process.env.MAX_CATALOG_VIDEOS || '10000', 10) || 10000, 1000), 14000);
 const ROOT = process.cwd();
 const ENRICHED_PATH = path.join(ROOT, 'data', 'enriched-videos.json');
@@ -31,24 +31,40 @@ const INDEX_PATH = path.join(RUNTIME_DIR, 'index.json');
 const COMPOUND_OUT_PATH = path.join(ROOT, 'data', 'compound-hubs.json');
 
 const HUB_SYNONYM_REGEX = {
-  '4k-uhd': /\b(4k|uhd|2160p|ultra\s*hd)\b/i,
+  '4k-uhd': /\b(4k|uhd|2160p|ultra\s*hd|60fps|1080p\s*60)\b/i,
   'big-tits': /\b(big\s*tits|busty|huge\s*tits|big\s*boobs|giant\s*tits|titty)\b/i,
   'big-ass': /\b(big\s*ass|pawg|thick\s*ass|huge\s*ass|phat\s*ass|booty)\b/i,
   'double-penetration': /\b(double\s*penetration|\bdp\b|two\s*cocks)\b/i,
   'group-sex': /\b(group\s*sex|orgy|gangbang|swinger|foursome)\b/i,
-  'live-cam': /\b(live\s*cam|webcam|chaturbate|camgirl|cam\s*show)\b/i,
-  'onlyfans': /\b(onlyfans|fansly|creator\s*leak)\b/i,
+  'live-cam': /\b(live\s*cam|webcam|chaturbate|stripchat|camgirl|cam\s*show)\b/i,
+  'onlyfans': /\b(onlyfans|fansly|creator\s*leak|of\s*leak)\b/i,
   'european': /\b(european|euro|german|deutsch|french|francaise|spanish|espanol|italian|italiana|czech|prague|british|russian|dutch|polish|swedish|austrian)\b/i,
-  'german': /\b(german|deutsch|berlin|munich|hamburg)\b/i,
-  'french': /\b(french|francaise|paris|lyon)\b/i,
-  'spanish': /\b(spanish|espanol|madrid|barcelona)\b/i,
+  'german': /\b(german|deutsch|berlin|munich|hamburg|austrian|swiss)\b/i,
+  'french': /\b(french|francaise|paris|lyon|belgian)\b/i,
+  'spanish': /\b(spanish|espanol|madrid|barcelona|latina)\b/i,
   'italian': /\b(italian|italiana|rome|milan|italy)\b/i,
-  'british': /\b(british|london|english\s+amateur|\buk\b)\b/i,
-  'czech': /\b(czech|prague)\b/i,
-  'russian': /\b(russian|moscow|slavic)\b/i,
+  'british': /\b(british|london|english\s+amateur|\buk\b|england)\b/i,
+  'czech': /\b(czech|prague|slovak)\b/i,
+  'russian': /\b(russian|moscow|slavic|ukrainian)\b/i,
   'japanese': /\b(japanese|jav|tokyo|uncensored\s+jav)\b/i,
+  'korean': /\b(korean|korea|seoul|bj\s*cam|afreeca)\b/i,
   'indian': /\b(indian|desi|bhabhi|hindi|tamil|mallu)\b/i,
-  'tiktok-viral': /\b(tiktok|fyp|viral\s*reel)\b/i,
+  'hijab': /\b(hijab|arab|middle\s*east|muslim|veiled)\b/i,
+  'dance': /\b(dance|dancing|twerk|striptease|stripper|lap\s*dance|pole\s*dance)\b/i,
+  'celebrity': /\b(celebrity|influencer|glamour\s*model|famous\s*pornstar|starlet|vip\s*model)\b/i,
+  'tiktok-viral': /\b(tiktok|fyp|viral\s*reel|viral\s*clip|trending\s*leak|social\s*leak)\b/i,
+};
+
+const INDO_LANG_RE = /\b(indo|indonesia|bokep|mertua|mantu|ngewe|memek|kontol|colmek|ngentot|jilbab|pasutri|mahasiswi|tante|rumahan|pantai|entot|dengerin|mantep|brondong|crot|sepong|sange|tobrut|binal|ukhti|skandal)\b/i;
+
+const LOCALE_PRIORITY_REGEX = {
+  de: /\b(german|deutsch|berlin|munich|hamburg|austrian|swiss|european|czech)\b/i,
+  fr: /\b(french|francaise|paris|lyon|belgian|european|italian)\b/i,
+  es: /\b(spanish|espanol|madrid|barcelona|latina|colombian|mexican|european)\b/i,
+  it: /\b(italian|italiana|italy|rome|milan|european|french|spanish)\b/i,
+  nl: /\b(dutch|amsterdam|netherlands|belgian|german|british|european)\b/i,
+  pt: /\b(portuguese|brazilian|brazil|latina|spanish|european)\b/i,
+  pl: /\b(polish|poland|czech|russian|slavic|german|european)\b/i,
 };
 
 function buildHubMatcher(slug) {
@@ -57,21 +73,21 @@ function buildHubMatcher(slug) {
   return new RegExp(`\\b${term}\\b`, 'i');
 }
 
-const CURATED_MATCHERS = CURATED_CATEGORIES.map(slug => [slug, buildHubMatcher(slug)]);
+const CURATED_MATCHERS = PRIMARY_GLOBAL_CATEGORIES.map(slug => [slug, buildHubMatcher(slug)]);
 
 function scoreUsEuQuality(title, tags, views, thumb, summary) {
   const combined = `${title} ${(tags || []).join(' ')}`;
   let score = Math.log10((Number(views) || 0) + 1) * 18;
   if (title && !/[^\x00-\x7F]/.test(title)) score += 20;
-  if (/\b(milf|blonde|brunette|latina|ebony|amateur|pov|onlyfans|fansly|4k|anal|lesbian|threesome|creampie|european|british|german|french|spanish|italian|czech|russian|stepmom|massage|casting|squirt|pawg|hardcore|hotwife|pornstar)\b/i.test(combined)) {
-    score += 24;
+  if (/\b(milf|blonde|brunette|latina|ebony|amateur|pov|onlyfans|fansly|4k|uhd|anal|lesbian|threesome|creampie|european|british|german|french|spanish|italian|czech|russian|stepmom|massage|casting|squirt|pawg|hardcore|hotwife|pornstar|japanese|jav)\b/i.test(combined)) {
+    score += 26;
   }
   if (thumb && thumb.includes('_360')) score += 12;
   if (title.length >= 20 && title.length <= 80) score += 8;
   if (summary && summary.length >= 200) score += 10;
   else if (summary && summary.length >= 140) score += 6;
-  if (/\b(indo|bokep|mertua|mantu|ngewe|memek|kontol|colmek|ngentot|jilbab|pasutri|mahasiswi|tante|abg|rumahan|pantai|tamil|bhabhi|mallu|hindi)\b/i.test(combined)) {
-    score -= 45;
+  if (INDO_LANG_RE.test(combined) || /\b(tamil|bhabhi|mallu|hindi)\b/i.test(combined)) {
+    score -= 80;
   }
   return score;
 }
@@ -98,6 +114,8 @@ async function main() {
   const compoundDraft = new Map();
   const javRows = [];
   const javPrefixMap = new Map();
+  const uhdRows = [];
+  const localeDraft = Object.fromEntries(Object.keys(LOCALE_PRIORITY_REGEX).map(l => [l, []]));
   const allCompactCards = new Map();
 
   for (const [id, entry] of Object.entries(enrichedDb.videos || {})) {
@@ -153,8 +171,19 @@ async function main() {
     allCompactCards.set(id, cardCompact);
 
     const qualityScore = scoreUsEuQuality(title, tags, views, thumb, fullCompact.sm);
-    const javCode = extractJavCode(entry.seo_title || title);
-    scoredRows.push({ id, title, tags, score: qualityScore, views, duration, at: publishedDay, javCode });
+    const javCode = extractJavCode(title) || extractJavCode(entry.seo_title || '');
+    const isIndo = INDO_LANG_RE.test(`${title} ${tags.join(' ')}`);
+    const combinedHay = `${title} ${tags.join(' ')} ${stateRec?.keywords || ''} ${entry.seo_title || ''}`;
+    const isUhd = HUB_SYNONYM_REGEX['4k-uhd'].test(combinedHay);
+    scoredRows.push({ id, title, tags, score: qualityScore, views, duration, at: publishedDay, javCode, isIndo, isUhd });
+    if (isUhd && !isIndo) {
+      uhdRows.push({ id, score: qualityScore, views, duration });
+    }
+    for (const [loc, re] of Object.entries(LOCALE_PRIORITY_REGEX)) {
+      if (!isIndo && re.test(combinedHay)) {
+        localeDraft[loc].push({ id, score: qualityScore });
+      }
+    }
     if (javCode) {
       javRows.push({ id, code: javCode, score: qualityScore, at: publishedDay });
       const prefix = String(javCode).split('-')[0].toUpperCase();
@@ -169,7 +198,6 @@ async function main() {
       const tSlug = slugify(tag, 40, '');
       if (tSlug) tagKeys.add(tSlug);
     }
-    const combinedHay = `${title} ${tags.join(' ')} ${stateRec?.keywords || ''} ${entry.seo_title || ''}`;
     for (const [hubSlug, matcher] of CURATED_MATCHERS) {
       if (matcher.test(combinedHay)) tagKeys.add(hubSlug);
     }
@@ -177,13 +205,13 @@ async function main() {
 
     for (const key of tagKeys) {
       if (!byTagDraft.has(key)) byTagDraft.set(key, []);
-      byTagDraft.get(key).push({ id, score: qualityScore });
+      byTagDraft.get(key).push({ id, score: qualityScore, duration, isUhd });
     }
 
     for (const cDef of COMPOUND_HUB_DEFS) {
       if (cDef.match[0].test(combinedHay) && cDef.match[1].test(combinedHay)) {
         if (!compoundDraft.has(cDef.slug)) compoundDraft.set(cDef.slug, []);
-        compoundDraft.get(cDef.slug).push({ id, score: qualityScore });
+        compoundDraft.get(cDef.slug).push({ id, score: qualityScore, duration, isUhd });
       }
     }
   }
@@ -203,35 +231,61 @@ async function main() {
   }
 
   const featured = activeRows
-    .filter(r => r.score >= 25 && !/[^\x00-\x7F]/.test(r.title) && r.title.length >= 16)
+    .filter(r => !r.isIndo && r.score >= 25 && !/[^\x00-\x7F]/.test(r.title) && r.title.length >= 16)
     .slice(0, 160)
     .map(r => r.id);
 
   const topViewed = [...activeRows]
-    .filter(r => r.views > 0 && !/[^\x00-\x7F]/.test(r.title))
+    .filter(r => !r.isIndo && r.views > 0 && !/[^\x00-\x7F]/.test(r.title))
     .sort((a, b) => b.views - a.views || b.score - a.score)
     .slice(0, 120)
     .map(r => r.id);
 
   const longest = [...activeRows]
-    .filter(r => r.duration >= 1200 && !/[^\x00-\x7F]/.test(r.title))
+    .filter(r => !r.isIndo && r.duration >= 1200 && !/[^\x00-\x7F]/.test(r.title))
     .sort((a, b) => b.duration - a.duration || b.views - a.views)
     .slice(0, 120)
     .map(r => r.id);
 
+  uhdRows.sort((a, b) => b.score - a.score || b.views - a.views);
+  const uhdIds = uhdRows.filter(r => activeIdSet.has(r.id)).slice(0, 160).map(r => r.id);
+
+  const localePools = {};
+  for (const [loc, list] of Object.entries(localeDraft)) {
+    list.sort((a, b) => b.score - a.score);
+    localePools[loc] = list.filter(x => activeIdSet.has(x.id)).slice(0, 320).map(x => x.id);
+  }
+
   javRows.sort((a, b) => b.score - a.score || b.at.localeCompare(a.at));
   const javIds = javRows.slice(0, 240).map(r => r.id);
 
+  function computeHubStats(list) {
+    let durSum = 0;
+    let durCnt = 0;
+    let longCnt = 0;
+    let uhdCnt = 0;
+    for (const item of list) {
+      const d = Number(item.duration || 0);
+      if (d > 0) { durSum += d; durCnt++; }
+      if (d >= 1200) longCnt++;
+      if (item.isUhd) uhdCnt++;
+    }
+    const avgMin = durCnt > 0 ? Math.max(1, Math.round(durSum / durCnt / 60)) : 12;
+    return [list.length, avgMin, longCnt, uhdCnt];
+  }
+
   const byTag = {};
   const tagCounts = {};
+  const hubStats = {};
   const hubThumbs = {};
   for (const [key, list] of byTagDraft.entries()) {
     const isCurated = CURATED_SET.has(key);
     if (list.length < 2 && !isCurated) continue;
     list.sort((a, b) => b.score - a.score);
-    byTag[key] = list.slice(0, isCurated ? 72 : 48).map(x => x.id);
+    byTag[key] = list.slice(0, isCurated ? 96 : 48).map(x => x.id);
     if (isCurated) {
       tagCounts[key] = list.length;
+      hubStats[key] = computeHubStats(list);
       const firstThumb = list.map(x => allCompactCards.get(x.id)?.th).find(Boolean);
       if (firstThumb) hubThumbs[key] = firstThumb;
     }
@@ -246,6 +300,7 @@ async function main() {
     list.sort((a, b) => b.score - a.score);
     byTag[cDef.slug] = list.slice(0, 48).map(x => x.id);
     compoundCounts[cDef.slug] = list.length;
+    hubStats[cDef.slug] = computeHubStats(list);
     const thumb = list.map(x => allCompactCards.get(x.id)?.th).find(Boolean) || '';
     if (thumb) hubThumbs[cDef.slug] = thumb;
     activeCompoundMeta.push({
@@ -268,9 +323,12 @@ async function main() {
     .slice(0, 36);
 
   // Only include card preview objects referenced by hot buckets (keeps index.json bounded forever!)
-  const referencedIds = new Set([...featured, ...topViewed, ...longest, ...javIds]);
-  for (const slug of CURATED_CATEGORIES) {
-    for (const id of (byTag[slug] || []).slice(0, 24)) referencedIds.add(id);
+  const referencedIds = new Set([...featured, ...topViewed, ...longest, ...uhdIds, ...javIds]);
+  for (const slug of PRIMARY_GLOBAL_CATEGORIES) {
+    for (const id of (byTag[slug] || []).slice(0, 36)) referencedIds.add(id);
+  }
+  for (const locList of Object.values(localePools)) {
+    for (const id of locList.slice(0, 60)) referencedIds.add(id);
   }
   for (const c of activeCompoundMeta) {
     for (const id of (byTag[c.slug] || []).slice(0, 8)) referencedIds.add(id);
@@ -282,7 +340,7 @@ async function main() {
   }
 
   const indexPayload = {
-    v: 5,
+    v: 6,
     at: new Date().toISOString(),
     n: orderedIds.length,
     shardCount: SHARD_COUNT,
@@ -290,10 +348,13 @@ async function main() {
     featured,
     topViewed,
     longest,
+    uhdIds,
     javIds,
     javPrefixes,
     tagCounts,
     compoundCounts,
+    hubStats,
+    localePools,
     hubThumbs,
     byTag,
     cards,

@@ -6,12 +6,13 @@ import {
   BASE_URL,
   EU_LOCALES,
   EU_LOCALIZED_CATEGORIES,
-  REGIONAL_ARCHIVE_HUBS,
   CURATED_CATEGORIES,
   US_EU_CATEGORIES,
   decodeMojibake,
   slugify,
   cleanSourceTitle,
+  extractJavCode,
+  humanizeCopy,
   isSpamVideoTitle,
   normalizeUrl,
   buildHreflangEntries,
@@ -37,6 +38,7 @@ const USER_AGENT = 'lusthub-sitemap-bot/10.0 (+https://www.lusthub.my.id/robots.
 
 const STATIC_PAGES = [
   ['/', 'index.html'],
+  ['/4k', 'lib/discover-renderer.js'],
   ['/trending', 'lib/discover-renderer.js'],
   ['/top-rated', 'lib/discover-renderer.js'],
   ['/longest', 'lib/discover-renderer.js'],
@@ -322,17 +324,11 @@ function buildPagesSitemap() {
   }), { xhtml: true });
 }
 
-function buildCategoriesSitemap(catLastMod, tagCounts = {}) {
+function buildCategoriesSitemap(catLastMod) {
   const rows = [];
   for (const category of EU_LOCALIZED_CATEGORIES) {
     const alternates = renderXhtmlAlternates(`/c/${category}`);
     rows.push(`  <url>\n    <loc>${xmlEscape(`${BASE_URL}/c/${category}`)}</loc>\n    <lastmod>${catLastMod}</lastmod>\n${alternates}\n  </url>`);
-  }
-  // Only include non-empty regional archive hubs in English sitemap (0 thin/empty URLs!)
-  for (const regional of REGIONAL_ARCHIVE_HUBS) {
-    if (Number(tagCounts[regional] || 0) > 0) {
-      rows.push(`  <url>\n    <loc>${xmlEscape(`${BASE_URL}/c/${regional}`)}</loc>\n    <lastmod>${catLastMod}</lastmod>\n  </url>`);
-    }
   }
   return urlset(rows, { xhtml: true });
 }
@@ -376,9 +372,15 @@ function buildEuLocalesSitemap(homeLastMod, catLastMod) {
 function buildVideoSitemap(videos, enrichedMap) {
   return urlset(videos.map((video) => {
     const e = enrichedMap[video.id];
-    const rawTitle = e?.seo_title ? e.seo_title.replace(/\s*\|\s*(LustHub|lusthub\.my\.id)$/i, '').trim() : video.title;
-    const title = String(rawTitle || video.title).slice(0, 100);
-    const desc = e?.meta_description || video.description;
+    const cleanOrig = cleanSourceTitle(e?.title || video.title) || video.title;
+    const javCode = extractJavCode(cleanOrig);
+    let rawTitle = e?.seo_title ? e.seo_title.replace(/\s*\|\s*(LustHub|lusthub\.my\.id)$/i, '').trim() : cleanOrig;
+    rawTitle = humanizeCopy(cleanSourceTitle(rawTitle) || cleanOrig);
+    if (javCode && !rawTitle.toUpperCase().includes(javCode.split('-')[0])) {
+      rawTitle = `${javCode} ${rawTitle}`;
+    }
+    const title = String(rawTitle || cleanOrig).slice(0, 100);
+    const desc = humanizeCopy(e?.meta_description || video.description).slice(0, 200);
     const thumb = normalizeUrl(e?.thumbnail && e.thumbnail.includes('_360') ? e.thumbnail : video.thumbnail);
     const durVal = Number(video.duration || e?.duration || 0);
     const duration = durVal > 0 ? `\n      <video:duration>${Math.floor(durVal)}</video:duration>` : '';
@@ -393,13 +395,14 @@ function buildVideoSitemap(videos, enrichedMap) {
 }
 
 function buildRssFeed(videos, enrichedMap) {
-  const cleanFeedVideos = videos.filter((v) => !isSpamVideoTitle(v.title) && !/[^\x00-\x7F]/.test(v.title) && v.title.length >= 14);
+  const indoRe = /\b(indo|indonesia|bokep|mertua|mantu|ngewe|memek|kontol|colmek|ngentot|jilbab|pasutri|mahasiswi|tante|rumahan|pantai|entot|tobrut)\b/i;
+  const cleanFeedVideos = videos.filter((v) => !isSpamVideoTitle(v.title) && !indoRe.test(v.title) && !/[^\x00-\x7F]/.test(v.title) && v.title.length >= 14);
   const feedSource = cleanFeedVideos.length >= 25 ? cleanFeedVideos : videos;
   const latestItems = feedSource.slice(0, 50).map((video) => {
     const e = enrichedMap[video.id];
     const link = `${BASE_URL}/v/${video.id}-${e?.slug || video.slug}`;
-    const title = e?.seo_title || video.title;
-    const desc = e?.meta_description || video.description;
+    const title = humanizeCopy(e?.seo_title || video.title);
+    const desc = humanizeCopy(e?.meta_description || video.description);
     const thumb = normalizeUrl(video.thumbnail);
     const pubDate = new Date(video.published).toUTCString();
     return `    <item>
@@ -416,9 +419,9 @@ function buildRssFeed(videos, enrichedMap) {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/">
   <channel>
-    <title>lusthub.my.id — Latest 18+ HD Videos</title>
+    <title>LustHub: Latest Free 4K and 1080p HD Adult Videos</title>
     <link>${BASE_URL}/</link>
-    <description>Daily curated US, European, Asian, and amateur 1080p HD adult videos on lusthub.my.id.</description>
+    <description>Daily verified US, UK, European, and JAV 1080p and 4K adult streams on lusthub.my.id.</description>
     <language>en-us</language>
     <lastBuildDate>${new Date().toUTCString()}</lastBuildDate>
     <atom:link href="${BASE_URL}/feed.xml" rel="self" type="application/rss+xml" />
@@ -447,11 +450,11 @@ async function syncLlmsTxt(videoSitemapFiles, compoundCount = 0) {
     const euCodeList = EU_LOCALES.map(l => l.toUpperCase()).join('/');
     const lines = [
       `- Master Sitemap Index: ${BASE_URL}/sitemap_index.xml`,
-      `- Core Category Sitemap (${EU_LOCALIZED_CATEGORIES.length}+ EN Hubs): ${BASE_URL}/sitemap_categories.xml`,
+      `- Core Category Sitemap (${EU_LOCALIZED_CATEGORIES.length} EN Hubs): ${BASE_URL}/sitemap_categories.xml`,
       `- Long-Tail Compound Hub Sitemap (${compoundCount} US/EU/JAV Niches): ${BASE_URL}/sitemap_compound.xml`,
       `- European Localized Sitemap (${euCount} ${euCodeList} Hubs): ${BASE_URL}/sitemap_eu_locales.xml`,
       ...videoSitemapFiles.map((f, idx) => `- Video Sitemap ${String(idx + 1).padStart(3, '0')}: ${BASE_URL}/${f}`),
-      `- Discovery & Static Pages Sitemap (/trending, /top-rated, /longest, /jav, /categories): ${BASE_URL}/sitemap_pages.xml`,
+      `- Discovery & Static Pages Sitemap (/4k, /trending, /top-rated, /longest, /jav, /categories): ${BASE_URL}/sitemap_pages.xml`,
       `- RSS Video Feed: ${BASE_URL}/feed.xml`,
       `- Robots Policy: ${BASE_URL}/robots.txt`,
     ];
@@ -594,7 +597,7 @@ async function main() {
   } catch {}
 
   if (await writeIfChanged(path.join(SITEMAP_DIR, 'sitemap_pages.xml'), buildPagesSitemap())) changed.push('sitemap_pages.xml');
-  if (await writeIfChanged(path.join(SITEMAP_DIR, 'sitemap_categories.xml'), buildCategoriesSitemap(catLastMod, tagCounts))) changed.push('sitemap_categories.xml');
+  if (await writeIfChanged(path.join(SITEMAP_DIR, 'sitemap_categories.xml'), buildCategoriesSitemap(catLastMod))) changed.push('sitemap_categories.xml');
   if (compoundHubs.length > 0) {
     if (await writeIfChanged(path.join(SITEMAP_DIR, 'sitemap_compound.xml'), buildCompoundSitemap(compoundHubs, compoundLastMod))) {
       changed.push('sitemap_compound.xml');

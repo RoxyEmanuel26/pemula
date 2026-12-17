@@ -298,12 +298,64 @@
     document.addEventListener('keydown', (e) => {
       if (e.key === '/' && document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') {
         e.preventDefault();
+        const wrap = document.getElementById('lhSearchWrap');
+        const toggle = document.getElementById('lhMobileSearchBtn');
+        if (wrap && window.innerWidth <= 639) {
+          wrap.classList.add('is-mobile-open');
+          if (toggle) toggle.setAttribute('aria-expanded', 'true');
+        }
         input.focus();
       } else if (e.key === 'Escape') {
         dropdown.classList.remove('is-open');
+        const wrap = document.getElementById('lhSearchWrap');
+        const toggle = document.getElementById('lhMobileSearchBtn');
+        if (wrap) wrap.classList.remove('is-mobile-open');
+        if (toggle) toggle.setAttribute('aria-expanded', 'false');
         input.blur();
       }
     });
+
+    // Spacious Phone Header Search Drawer Toggle (<= 639px)
+    const mobileSearchBtn = document.getElementById('lhMobileSearchBtn');
+    const searchWrap = document.getElementById('lhSearchWrap');
+    if (mobileSearchBtn && searchWrap) {
+      mobileSearchBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const open = searchWrap.classList.toggle('is-mobile-open');
+        mobileSearchBtn.setAttribute('aria-expanded', String(open));
+        if (open) {
+          loadSharedSuggest();
+          setTimeout(() => input.focus(), 40);
+        } else {
+          dropdown.classList.remove('is-open');
+        }
+      });
+      document.addEventListener('click', (e) => {
+        if (searchWrap.classList.contains('is-mobile-open') && !searchWrap.contains(e.target) && !mobileSearchBtn.contains(e.target)) {
+          searchWrap.classList.remove('is-mobile-open');
+          mobileSearchBtn.setAttribute('aria-expanded', 'false');
+          dropdown.classList.remove('is-open');
+        }
+      });
+    }
+  }
+
+  // ─── 4B. CONTINUE WATCHING SHELF (Zero HTML bloat, Navboost Return-Visit Retention) ───
+  function initContinueWatching() {
+    const shelf = document.getElementById('lhContinueShelf');
+    if (!shelf) return;
+    const hist = Store.getHistory().slice(0, 6);
+    if (!hist.length) return;
+    const label = shelf.getAttribute('data-label') || 'Continue Watching';
+    const itemsHtml = hist.map(item => {
+      const title = escapeHtml(item.title || 'Untitled');
+      const href = escapeHtml(item.href || `/v/${item.id}`);
+      const thumb = escapeHtml(item.thumb || '/assets/icons/favicon-32x32.png');
+      const dur = escapeHtml(item.duration || '');
+      return `<a href="${href}" class="lh-continue-card"><div class="lh-spot-thumb"><img src="${thumb}" alt="${title}" loading="lazy" width="212" height="119">${dur ? `<span class="lh-badge-dur lh-u-dur">${dur}</span>` : ''}</div><span class="lh-spot-title">${title}</span></a>`;
+    }).join('');
+    shelf.innerHTML = `<div class="lh-continue-head"><h2>${escapeHtml(label)}</h2><a href="/saved">View History &rarr;</a></div><div class="lh-continue-rail">${itemsHtml}</div>`;
+    shelf.hidden = false;
   }
 
   // ─── 5. HOME QUICK-FILTER CHIPS & ZERO-CLS LIVE LOAD MORE ───
@@ -555,10 +607,20 @@
       };
       theaterBtn.addEventListener('click', toggleTheater);
       document.addEventListener('keydown', (e) => {
-        if (e.key === 't' && !e.ctrlKey && !e.metaKey && document.activeElement?.tagName !== 'INPUT') {
+        const tag = document.activeElement?.tagName;
+        if (e.ctrlKey || e.metaKey || e.altKey || tag === 'INPUT' || tag === 'TEXTAREA') return;
+        if (e.key === 't' || e.key === 'T') {
           toggleTheater();
+        } else if (e.key === 'n' || e.key === 'N') {
+          const nextLink = document.getElementById('lhNextVideoBtn') || document.getElementById('lhCwNextBtn');
+          if (nextLink && nextLink.href) window.location.href = nextLink.href;
         }
       });
+    }
+
+    // Auto-collapse Overview details on phones so mobile viewers reach Up Next & Related faster (100% open & crawlable in HTML)
+    if (window.innerWidth <= 767) {
+      document.querySelectorAll('details.lh-ov-details[open]').forEach(d => { d.open = false; });
     }
 
     const copyBtn = document.getElementById('lhShareCopyBtn');
@@ -915,6 +977,7 @@
     enforceDarkMode();
     initLangDropdown();
     initSearch();
+    initContinueWatching();
     initGlobalDelegates();
     initHomeFilters();
     initStaticCategoryGrid();

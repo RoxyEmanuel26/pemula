@@ -36,8 +36,8 @@
         container.style.cssText = 'display:flex; justify-content:center; align-items:center; min-height:' + height + 'px; width:100%; overflow:hidden;';
 
         const iframe = document.createElement('iframe');
-        iframe.style.cssText = 'width:' + width + 'px; height:' + height + 'px; max-width:100%; border:none; overflow:hidden; display:block;';
-        iframe.src = '/ad-wrapper?key=' + encodeURIComponent(key) + '&width=' + width + '&height=' + height + '&format=iframe&v=206';
+        iframe.style.cssText = 'width:' + width + 'px; height:' + height + 'px; max-width:100%; border:none; overflow:hidden; display:block; background:#111115; color-scheme:dark;';
+        iframe.src = '/ad-wrapper?key=' + encodeURIComponent(key) + '&width=' + width + '&height=' + height + '&format=iframe&v=212';
         iframe.title = 'Advertisement';
         container.appendChild(iframe);
     }

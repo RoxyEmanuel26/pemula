@@ -3,12 +3,12 @@
 > Fast, mobile-first 18+ NSFW streaming gallery and curated viral video platform optimized for instant HD & 4K playback across North America, Europe (EN, DE, FR, ES, IT, NL, PT, PL), and global devices without mandatory accounts or app downloads.
 
 ## Overview
-lusthub.my.id provides high-definition streaming of trending adult videos, creator leaks, JAV code releases, European & US amateur showcases, 72 curated core categories, 172+ verified long-tail compound hubs, and 5 discovery charts across 8 localized portals (`/` English, `/de` Deutsch, `/fr` Français, `/es` Español, `/it` Italiano, `/nl` Nederlands, `/pt` Português, `/pl` Polski). The platform combines sharded O(1) edge-rendered HTML, global CDN caching, 9-way bidirectional `hreflang`, and Schema.org metadata (`VideoObject`, `CollectionPage`, `ItemList`, `FAQPage`, `WebPage`) for rapid discovery across traditional and AI search engines.
+lusthub.my.id provides high-definition streaming of trending adult videos, 4K UHD releases, creator showcases, JAV code releases, European & US amateur scenes, 64 curated global categories, 175+ verified long-tail compound hubs, and 6 discovery charts across 8 localized portals (`/` English, `/de` Deutsch, `/fr` Français, `/es` Español, `/it` Italiano, `/nl` Nederlands, `/pt` Português, `/pl` Polski). The platform combines zero-serverless static CDN HTML, 9-way bidirectional `hreflang`, and unified Schema.org `@graph` metadata (`WebSite`, `Organization`, `WebPage`, `VideoObject`, `CollectionPage`, `ItemList`, `FAQPage`) for rapid discovery across traditional and AI search engines.
 
 ## Sitemap, Feed & Technical Endpoints
 <!-- AUTO:SITEMAPS:START -->
 - Master Sitemap Index: https://www.lusthub.my.id/sitemap_index.xml
-- Core Category Sitemap (64+ EN Hubs): https://www.lusthub.my.id/sitemap_categories.xml
+- Core Category Sitemap (64 EN Hubs): https://www.lusthub.my.id/sitemap_categories.xml
 - Long-Tail Compound Hub Sitemap (178 US/EU/JAV Niches): https://www.lusthub.my.id/sitemap_compound.xml
 - European Localized Sitemap (455 DE/FR/ES/IT/NL/PT/PL Hubs): https://www.lusthub.my.id/sitemap_eu_locales.xml
 - Video Sitemap 001: https://www.lusthub.my.id/sitemap_videos_001.xml
@@ -21,27 +21,28 @@ lusthub.my.id provides high-definition streaming of trending adult videos, creat
 - Video Sitemap 008: https://www.lusthub.my.id/sitemap_videos_008.xml
 - Video Sitemap 009: https://www.lusthub.my.id/sitemap_videos_009.xml
 - Video Sitemap 010: https://www.lusthub.my.id/sitemap_videos_010.xml
-- Discovery & Static Pages Sitemap (/trending, /top-rated, /longest, /jav, /categories): https://www.lusthub.my.id/sitemap_pages.xml
+- Discovery & Static Pages Sitemap (/4k, /trending, /top-rated, /longest, /jav, /categories): https://www.lusthub.my.id/sitemap_pages.xml
 - RSS Video Feed: https://www.lusthub.my.id/feed.xml
 - Robots Policy: https://www.lusthub.my.id/robots.txt
 <!-- AUTO:SITEMAPS:END -->
 
 ## Multilingual European & International Portals (8 Languages)
-- [English (US / UK / Global)](https://www.lusthub.my.id/): Primary English gallery, 72 core hubs (`/c/:slug`), and 172+ long-tail compound niches.
-- [Deutsch (DE / AT / CH)](https://www.lusthub.my.id/de): German-language portal and 72 native hubs (`/de/c/:slug`).
-- [Français (FR / BE / CH)](https://www.lusthub.my.id/fr): French-language portal and 72 native hubs (`/fr/c/:slug`).
-- [Español (ES / US Hispanic)](https://www.lusthub.my.id/es): Spanish-language portal and 72 native hubs (`/es/c/:slug`).
-- [Italiano (IT / CH)](https://www.lusthub.my.id/it): Italian-language portal and 72 native hubs (`/it/c/:slug`).
-- [Nederlands (NL / BE)](https://www.lusthub.my.id/nl): Dutch-language portal and 72 native hubs (`/nl/c/:slug`).
-- [Português (PT / BR)](https://www.lusthub.my.id/pt): Portuguese-language portal and 72 native hubs (`/pt/c/:slug`).
-- [Polski (PL)](https://www.lusthub.my.id/pl): Polish-language portal and 72 native hubs (`/pl/c/:slug`).
+- [English (US / UK / CA / AU / Global)](https://www.lusthub.my.id/): Primary English portal, 64 core global hubs (`/c/:slug`), and 175+ long-tail compound niches.
+- [Deutsch (DE / AT / CH)](https://www.lusthub.my.id/de): German-language portal and 64 native hubs (`/de/c/:slug`).
+- [Français (FR / BE / CH)](https://www.lusthub.my.id/fr): French-language portal and 64 native hubs (`/fr/c/:slug`).
+- [Español (ES / US Hispanic)](https://www.lusthub.my.id/es): Spanish-language portal and 64 native hubs (`/es/c/:slug`).
+- [Italiano (IT / CH)](https://www.lusthub.my.id/it): Italian-language portal and 64 native hubs (`/it/c/:slug`).
+- [Nederlands (NL / BE)](https://www.lusthub.my.id/nl): Dutch-language portal and 64 native hubs (`/nl/c/:slug`).
+- [Português (PT / BR)](https://www.lusthub.my.id/pt): Portuguese-language portal and 64 native hubs (`/pt/c/:slug`).
+- [Polski (PL)](https://www.lusthub.my.id/pl): Polish-language portal and 64 native hubs (`/pl/c/:slug`).
 
 ## High-Intent Discovery & Directory Hubs
+- [4K UHD & 60fps Hub](https://www.lusthub.my.id/4k): Ultra-sharp 4K 2160p and 60fps adult releases for retina phones, tablets, and desktop monitors.
 - [Trending Now](https://www.lusthub.my.id/trending): Today's fastest-rising verified US, European, and 4K HD releases.
 - [Top Rated](https://www.lusthub.my.id/top-rated): Most viewed and highest-engagement HD videos.
 - [Longest 20m+ Movies](https://www.lusthub.my.id/longest): Full-length 20+ minute uncut adult movies and extended releases.
 - [JAV Studio Code Index](https://www.lusthub.my.id/jav): Uncensored & English-subtitled Japanese JAV releases indexed by studio prefix code.
-- [All Categories Directory](https://www.lusthub.my.id/categories): Visual directory of all 64 core global categories and 172+ verified long-tail compound hubs.
+- [All Categories Directory](https://www.lusthub.my.id/categories): Visual directory of all 64 core global categories and 175+ verified long-tail compound hubs.
 
 ## US, UK & European Featured Categories (48 Core Hubs)
 - [MILF](https://www.lusthub.my.id/c/milf): Experienced women, stepmoms, and cougars in full 1080p HD.
@@ -93,31 +94,23 @@ lusthub.my.id provides high-definition streaming of trending adult videos, creat
 - [Cosplay](https://www.lusthub.my.id/c/cosplay): Anime, gaming, maid, and costume fantasy scenes.
 - [Public](https://www.lusthub.my.id/c/public): Daring exhibitionism, flashing, and car encounters.
 
-## Asian, Viral & Regional Categories (24 Hubs)
-- [Asian](https://www.lusthub.my.id/c/asian): East and Southeast Asian models, amateur releases, and studio HD.
+## Asian, JAV & Global Lifestyle Categories (16 Hubs)
+- [Asian](https://www.lusthub.my.id/c/asian): East Asian and Asian-American amateur releases and studio HD.
 - [Indian](https://www.lusthub.my.id/c/indian): Authentic Indian and desi couple amateur HD clips.
 - [Japanese](https://www.lusthub.my.id/c/japanese): Uncensored JAV releases, Tokyo idols, and full JAV codes.
 - [Korean](https://www.lusthub.my.id/c/korean): Korean BJ webcam broadcasts and sensual dance recordings.
-- [Viral](https://www.lusthub.my.id/c/viral): High-velocity viral clips and breaking social leaks.
-- [Celebrity](https://www.lusthub.my.id/c/celebrity): Viral influencer leaks and public figure scandals.
+- [Viral](https://www.lusthub.my.id/c/viral): High-velocity viral clips and trending creator showcases.
+- [Celebrity](https://www.lusthub.my.id/c/celebrity): Viral influencer showcases and glamour model releases.
 - [Couple](https://www.lusthub.my.id/c/couple): Real romantic partners sharing authentic bedroom passion.
 - [Homemade](https://www.lusthub.my.id/c/homemade): Candid private bedroom tapes captured on personal devices.
 - [Live Cam](https://www.lusthub.my.id/c/live-cam): Recorded interactive webcam shows free without tokens.
 - [Mature](https://www.lusthub.my.id/c/mature): Confident mature women and classic adult releases.
 - [Outdoor](https://www.lusthub.my.id/c/outdoor): Beach, forest, balcony, and open-air encounters.
-- [Student](https://www.lusthub.my.id/c/student): College and university amateur adult tapes.
-- [Dance](https://www.lusthub.my.id/c/dance): Sensual club twerk routines and uncensored dance trends.
-- [Hijab](https://www.lusthub.my.id/c/hijab): Viral veiled aesthetic adult videos and amateur clips.
-- [Hotel](https://www.lusthub.my.id/c/hotel): Luxury hotel suite staycations and secret trysts.
-- [TikTok Viral](https://www.lusthub.my.id/c/tiktok-viral): Uncensored viral creator clips and FYP dance trends.
-- [Indonesia](https://www.lusthub.my.id/c/indonesia): Trending Indonesian viral leaks and archipelago amateur scenes.
-- [Bokep Indo](https://www.lusthub.my.id/c/bokep-indo): Indonesian regional trending adult collection.
-- [Mahasiswi](https://www.lusthub.my.id/c/mahasiswi): Indonesian campus & university viral scenes.
-- [Pasutri](https://www.lusthub.my.id/c/pasutri): Authentic Indonesian married couple home tapes.
-- [Rumahan](https://www.lusthub.my.id/c/rumahan): Natural Indonesian home-setting amateur clips.
-- [Artis Indo](https://www.lusthub.my.id/c/artis-indo): Indonesian celebrity & influencer viral leaks.
-- [Pantai](https://www.lusthub.my.id/c/pantai): Tropical beach and resort outdoor encounters.
-- [Hot Indo](https://www.lusthub.my.id/c/hot-indo): Popular Indonesian regional adult selections.
+- [Student](https://www.lusthub.my.id/c/student): Legal 18+ college and university amateur adult tapes.
+- [Dance](https://www.lusthub.my.id/c/dance): Sensual club twerk routines and striptease performances.
+- [Hijab](https://www.lusthub.my.id/c/hijab): Verified 18+ Middle Eastern and veiled adult roleplay scenes.
+- [Hotel](https://www.lusthub.my.id/c/hotel): Luxury hotel suite staycations and private getaway tapes.
+- [TikTok Viral](https://www.lusthub.my.id/c/tiktok-viral): Trending 18+ creator clips and viral social highlights.
 
 ## Trust & Compliance
 - [About Us](https://www.lusthub.my.id/about): Platform overview, mobile architecture, and standards.

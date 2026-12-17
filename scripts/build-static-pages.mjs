@@ -31,15 +31,15 @@ const PAGES = [
   {
     file: 'about.html',
     url: '/about',
-    title: 'About LustHub — Fast 18+ Global HD Streaming Platform',
-    description: `Learn about ${SITE_DOMAIN}, our mobile-first 1080p/4K streaming architecture, RTA 18+ compliance, and automated daily US & European curation.`,
+    title: 'About LustHub: Fast 18+ 4K & HD Streaming Platform',
+    description: `Learn about ${SITE_DOMAIN}, our mobile-first 1080p and 4K streaming architecture, RTA 18+ compliance, and automated US and European curation.`,
     robots: 'index, follow',
     h1: 'About LustHub',
     sections: [
       {
         heading: 'Built for Speed, Privacy & Zero-Friction Playback',
-        body: `<p>${SITE_DOMAIN} is an edge-cached 18+ adult discovery and streaming gallery designed for North American, European, and global audiences. Every watch page and category hub loads without mandatory accounts, invasive app installs, or software downloads.</p>
-        <p>Our automated twice-daily indexing and live liveness verification continuously curate high-definition 1080p and 4K releases across 72+ international niches and dedicated European language portals.</p>`,
+        body: `<p>${SITE_DOMAIN} is an edge-cached 18+ adult discovery and streaming platform built for US, UK, Canadian, Australian, European, and global audiences. Every watch page and category hub loads without mandatory accounts, app installs, or software downloads.</p>
+        <p>Our automated indexing and live link verification continuously curate 1080p and 4K releases across 64 global hubs, 175+ long-tail niches, and 8 localized European language portals.</p>`,
       },
       {
         heading: '18+ RTA Compliance & Safety',
@@ -62,7 +62,7 @@ const PAGES = [
       {
         heading: 'Theater Mode, Favorites & Keyboard Shortcuts',
         body: `<p><strong>Save Favorites Without Signups:</strong> Click the bookmark icon on any card or watch page to store favorites locally in your browser.</p>
-        <p><strong>Keyboard Shortcuts:</strong> Press <code>/</code> anywhere to jump to Command Search, <code>T</code> on a watch page to toggle wide Theater Mode, and <code>Esc</code> to close search menus.</p>`,
+        <p><strong>Keyboard Shortcuts:</strong> Press <code>/</code> anywhere to jump to Command Search, <code>T</code> on a watch page to toggle wide Theater Mode, <code>N</code> to jump to the Next Video, and <code>Esc</code> to close search menus.</p>`,
       },
     ],
   },

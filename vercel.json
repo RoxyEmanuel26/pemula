@@ -10,6 +10,14 @@
     { "source": "/video", "destination": "/", "permanent": true },
     { "source": "/category.html", "destination": "/categories", "permanent": true },
     { "source": "/category", "destination": "/categories", "permanent": true },
+    { "source": "/c/indonesia", "destination": "/c/asian", "permanent": true },
+    { "source": "/c/bokep-indo", "destination": "/c/asian", "permanent": true },
+    { "source": "/c/mahasiswi", "destination": "/c/college", "permanent": true },
+    { "source": "/c/pasutri", "destination": "/c/couple", "permanent": true },
+    { "source": "/c/rumahan", "destination": "/c/homemade", "permanent": true },
+    { "source": "/c/artis-indo", "destination": "/c/viral", "permanent": true },
+    { "source": "/c/pantai", "destination": "/c/outdoor", "permanent": true },
+    { "source": "/c/hot-indo", "destination": "/c/amateur", "permanent": true },
     { "source": "/", "has": [{ "type": "query", "key": "q", "value": "(?<term>[^&]+)" }], "destination": "/search?q=:term", "permanent": true }
   ],
   "headers": [

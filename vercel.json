@@ -5,6 +5,9 @@
   "buildCommand": "node build-static.mjs",
   "outputDirectory": "dist",
   "ignoreCommand": "git diff --quiet HEAD^ HEAD -- . ':!.github' ':!scripts' ':!*.md' ':!data/indexnow-state.json' ':!data/enrich-quota-state.json'",
+  "rewrites": [
+    { "source": "/sitemap_(pages|categories|compound|eu_locales|videos_\\d+)\\.xml", "destination": "/sitemaps/sitemap_$1.xml" }
+  ],
   "redirects": [
     { "source": "/video.html", "destination": "/", "permanent": true },
     { "source": "/video", "destination": "/", "permanent": true },

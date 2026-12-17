@@ -488,9 +488,10 @@
         duration: facade.getAttribute('data-duration') || '',
       };
 
+      let mounted = false;
       const mountIframe = () => {
         const embed = facade.getAttribute('data-embed');
-        if (!embed) return;
+        if (!embed || !facade.parentElement) return;
         const shell = facade.parentElement;
         const iframe = document.createElement('iframe');
         iframe.src = embed;
@@ -502,11 +503,18 @@
         Store.recordHistory(videoMeta);
       };
 
-      facade.addEventListener('click', mountIframe);
+      // Defer DOM replacement by 80ms so the Play click bubbles cleanly to document/window for Adsterra Popunder
+      const scheduleMount = () => {
+        if (mounted) return;
+        mounted = true;
+        setTimeout(mountIframe, 80);
+      };
+
+      facade.addEventListener('click', scheduleMount);
       facade.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
-          mountIframe();
+          scheduleMount();
         }
       });
     }
@@ -740,6 +748,7 @@
     const embedUrl = `https://www.eporner.com/embed/${encodeURIComponent(rawId)}/`;
     const meta = { id: rawId, title: fallbackTitle, href: window.location.pathname + window.location.search, thumb: '', duration: '' };
 
+    let clientMounted = false;
     const mountClientIframe = () => {
       if (!shell) return;
       const iframe = document.createElement('iframe');
@@ -752,10 +761,16 @@
       Store.recordHistory(meta);
     };
 
+    const scheduleClientMount = () => {
+      if (clientMounted) return;
+      clientMounted = true;
+      setTimeout(mountClientIframe, 80);
+    };
+
     if (facade) {
-      facade.addEventListener('click', mountClientIframe);
+      facade.addEventListener('click', scheduleClientMount);
       facade.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); mountClientIframe(); }
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); scheduleClientMount(); }
       });
     }
 

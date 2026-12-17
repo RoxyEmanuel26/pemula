@@ -263,7 +263,6 @@ function buildStaticWatchHtml(videoId, enrichedData, index, orderedPosMap, allCo
 <nav class="lh-breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a><span>/</span><a href="/c/${escapeHtml(catSlug)}">${escapeHtml(catName)}</a><span>/</span><span class="lh-crumb-cur">${escapeHtml(decodedTitle)}</span></nav>
 <div class="lh-watch-layout" id="lhWatchLayout">
   <div class="lh-watch-primary">
-    <div class="lh-ad-slot-player-bar ad-space" id="playerAdTop"></div>
     <div class="lh-player-shell">
       <div class="lh-player-facade" role="button" tabindex="0" data-lh-player-facade="1" data-video-id="${escapeHtml(videoId)}" data-embed="${escapeHtml(embedUrl)}" data-title="${escapeHtml(decodedTitle)}" data-duration="${escapeHtml(durationBadge)}" aria-label="Play ${escapeHtml(decodedTitle)}">
         <img src="${escapeHtml(thumbUrl)}" alt="${escapeHtml(decodedTitle)}" fetchpriority="high" width="1280" height="720">
@@ -289,7 +288,7 @@ function buildStaticWatchHtml(videoId, enrichedData, index, orderedPosMap, allCo
       <p class="lh-w-desc">${escapeHtml(metaDesc)}</p>
       ${tagsHtml}
     </div>
-    <div class="lh-ad-slot-player-bar ad-space" id="playerAdBottom"></div>
+    <div id="adNativeSlot"></div>
     <section class="lh-section-card lh-ov">
       <h2>Video Overview</h2>
       ${summaryParas}
@@ -308,6 +307,7 @@ function buildStaticWatchHtml(videoId, enrichedData, index, orderedPosMap, allCo
   <aside class="lh-watch-sidebar" aria-label="Up Next">
     <div class="lh-ad-slot-player-side ad-space" id="playerAdSide"></div>
     <div class="lh-section-card lh-sb-card"><h2>Up Next in ${escapeHtml(catName)}</h2><div class="lh-upnext-list" id="lhUpNextList"></div></div>
+    <a href="https://t.me/missav_jav_english" target="_blank" rel="noopener noreferrer" class="lh-tg-link">Join Telegram: JAV &amp; Viral Videos &rarr;</a>
     <div class="lh-ad-slot-player-side ad-space" id="adBannerContent"></div>
   </aside>
 </div>
@@ -325,7 +325,7 @@ ${relatedGridHtml ? `<section class="lh-rel-sec" aria-label="Related HD Videos">
     hreflangPath: null,
     schemas: [{ '@context': 'https://schema.org', '@graph': graphItems }],
     activeNav: catSlug === 'japanese' ? 'jav' : 'home',
-    showHeaderAd: true,
+    showHeaderAd: false,
     showBottomAd: false,
     compactHead: true,
     showFooterLangs: false,

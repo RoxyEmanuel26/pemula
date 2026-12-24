@@ -17,6 +17,7 @@ import {
   normalizeUrl,
   buildHreflangEntries,
 } from '../lib/schema.js';
+import { findRemovedFromEpornerBulk } from '../lib/eporner-removed.js';
 
 const ROOT = process.cwd();
 const API_BASE = 'https://www.eporner.com/api/v2/video';
@@ -261,15 +262,14 @@ async function fetchCatalogVideos(knownIds, stateExists) {
   return [...merged.values()];
 }
 
-async function fetchRemovedIds() {
-  try {
-    const payload = await fetchJson(`${API_BASE}/removed/?format=json`);
-    const rows = Array.isArray(payload) ? payload : Array.isArray(payload?.videos) ? payload.videos : [];
-    return new Set(rows.map((entry) => String(entry?.id || entry)).filter(Boolean));
-  } catch (error) {
-    console.warn(`Removed-video check skipped: ${error.message}`);
+async function fetchRemovedIds(candidateIdSet) {
+  const bulk = await findRemovedFromEpornerBulk(candidateIdSet, { userAgent: USER_AGENT });
+  if (!bulk.ok) {
+    console.warn(`Removed-video stream check skipped (${bulk.error})`);
     return new Set();
   }
+  console.log(`Streamed ${bulk.scannedLines.toLocaleString('en-US')} removed IDs (${(bulk.elapsedMs / 1000).toFixed(1)}s) -> matched ${bulk.removed.size} dead catalog videos.`);
+  return bulk.removed;
 }
 
 function gitLastModified(file) {
@@ -493,7 +493,6 @@ async function main() {
   const state = await readState();
   const knownIds = new Set(state.videos.map((video) => video.id));
   const latest = OFFLINE ? [] : await fetchCatalogVideos(knownIds, state.videos.length > 0);
-  const removedIds = OFFLINE ? new Set() : await fetchRemovedIds();
 
   // Load genuine non-spam AI-enriched videos FIRST so they are pinned and never evicted
   const enrichedIds = new Set();
@@ -510,6 +509,10 @@ async function main() {
       }
     }
   } catch {}
+
+  const removalCandidates = new Set([...knownIds, ...enrichedIds, ...latest.map(v => v.id)]);
+  const removedIds = OFFLINE ? new Set() : await fetchRemovedIds(removalCandidates);
+  for (const deadId of removedIds) enrichedIds.delete(deadId);
 
   // Preserve freshly fetched metadata (views/rate/keywords/big thumb) over stale state records
   const merged = new Map();

@@ -965,6 +965,40 @@
     });
   }
 
+  // ─── 8B. FRONTEND BROKEN-THUMBNAIL SHIELD (Hides any upstream-deleted 404 card between CI runs) ───
+  function initBrokenCardShield() {
+    function handleBrokenImg(img) {
+      if (!img || img.tagName !== 'IMG' || img.dataset.lhHandledErr) return;
+      const src = img.getAttribute('src') || '';
+      if (!src || src.startsWith('/assets/')) return;
+      img.dataset.lhHandledErr = '1';
+
+      // Watch player facade poster fallback (never hide the player shell!)
+      if (img.closest('.lh-player-facade')) {
+        img.src = '/assets/icons/og-image.png';
+        return;
+      }
+      // Hide dead video card cleanly (card grid, spotlight quick-pick, up-next, continue watching)
+      const deadCard = img.closest('.lh-card, .lh-spot-item, .lh-upnext-card, .lh-continue-card');
+      if (deadCard) {
+        deadCard.hidden = true;
+        deadCard.style.display = 'none';
+        return;
+      }
+      // Fallback for hero spotlight or category tile
+      img.src = '/assets/icons/og-image.png';
+    }
+
+    document.addEventListener('error', (e) => {
+      if (e.target && e.target.tagName === 'IMG') handleBrokenImg(e.target);
+    }, true);
+
+    // Sweep images that already failed before deferred JS initialized
+    document.querySelectorAll('img').forEach(img => {
+      if (img.complete && img.naturalWidth === 0) handleBrokenImg(img);
+    });
+  }
+
   // ─── INIT ───
   function init() {
     if (window.location.pathname === '/' && window.location.search) {
@@ -975,6 +1009,7 @@
       }
     }
     enforceDarkMode();
+    initBrokenCardShield();
     initLangDropdown();
     initSearch();
     initContinueWatching();

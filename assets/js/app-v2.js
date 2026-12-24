@@ -762,7 +762,7 @@
       const hubs = (data.h || []).filter(h => h[0].includes(slugify(rawQ)) || h[1].toLowerCase().includes(qLow)).slice(0, 10);
       if (hubs.length > 0) {
         hubBox.style.display = 'flex';
-        hubBox.innerHTML = `<span class="lh-subniche-label">Matching Curated HD Hubs:</span><div class="lh-dir-pills">${hubs.map(h => `<a href="/c/${escapeHtml(h[0])}" class="lh-dir-pill" style="border-color:rgba(245,158,11,0.45);color:var(--accent);">${escapeHtml(h[1])}</a>`).join('')}</div>`;
+        hubBox.innerHTML = `<span class="lh-subniche-label">Matching Curated HD Hubs:</span><div class="lh-dir-pills">${hubs.map(h => `<a href="/c/${escapeHtml(h[0])}" class="lh-dir-pill lh-pill-hi">${escapeHtml(h[1])}</a>`).join('')}</div>`;
       }
     });
 

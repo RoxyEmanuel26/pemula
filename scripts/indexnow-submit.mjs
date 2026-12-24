@@ -43,6 +43,8 @@ async function main() {
   const currentUrls = new Set([
     `${BASE_URL}/`,
     ...EU_LOCALES.map(lang => `${BASE_URL}/${lang}`),
+    `${BASE_URL}/4k`,
+    `${BASE_URL}/pornstar`,
     `${BASE_URL}/trending`,
     `${BASE_URL}/top-rated`,
     `${BASE_URL}/longest`,

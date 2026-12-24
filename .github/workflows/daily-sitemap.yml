@@ -63,14 +63,14 @@ jobs:
       - name: Commit & push updated SEO catalog, sharded runtime, sitemaps, feed, and IndexNow state
         shell: bash
         run: |
-          if git diff --quiet -- sitemap.xml sitemap_index.xml feed.xml llms.txt index.html 404.html about.html howto.html contact.html dmca.html privacy.html terms.html sitemaps data/sitemap-state.json data/enriched-videos.json data/runtime data/compound-hubs.json data/enrich-quota-state.json data/indexnow-state.json; then
+          if git diff --quiet -- sitemap.xml sitemap_index.xml feed.xml llms.txt index.html 404.html about.html howto.html contact.html dmca.html privacy.html terms.html sitemaps data/sitemap-state.json data/enriched-videos.json data/runtime data/compound-hubs.json data/performer-hubs.json data/enrich-quota-state.json data/indexnow-state.json; then
             echo "No new changes; skipping commit and deployment."
             exit 0
           fi
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A sitemap.xml sitemap_index.xml feed.xml llms.txt index.html 404.html about.html howto.html contact.html dmca.html privacy.html terms.html sitemaps data/sitemap-state.json data/enriched-videos.json data/runtime data/compound-hubs.json data/enrich-quota-state.json data/indexnow-state.json
+          git add -A sitemap.xml sitemap_index.xml feed.xml llms.txt index.html 404.html about.html howto.html contact.html dmca.html privacy.html terms.html sitemaps data/sitemap-state.json data/enriched-videos.json data/runtime data/compound-hubs.json data/performer-hubs.json data/enrich-quota-state.json data/indexnow-state.json
           git commit -m "chore(seo): weekly catalog, 100% static sitemap & feed refresh"
           git pull --rebase origin "${GITHUB_REF_NAME}"
           git push origin "HEAD:${GITHUB_REF_NAME}"

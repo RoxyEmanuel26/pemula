@@ -27,6 +27,7 @@ const SITEMAP_DIR = path.join(ROOT, 'sitemaps');
 const STATE_PATH = path.join(ROOT, 'data', 'sitemap-state.json');
 const ENRICHED_PATH = path.join(ROOT, 'data', 'enriched-videos.json');
 const COMPOUND_PATH = path.join(ROOT, 'data', 'compound-hubs.json');
+const PERFORMER_PATH = path.join(ROOT, 'data', 'performer-hubs.json');
 const FEED_PATH = path.join(ROOT, 'feed.xml');
 const LLMS_PATH = path.join(ROOT, 'llms.txt');
 const OFFLINE = process.argv.includes('--offline');
@@ -312,8 +313,8 @@ function renderXhtmlAlternates(pathSuffix = '') {
     .join('\n');
 }
 
-function buildPagesSitemap() {
-  return urlset(STATIC_PAGES.map(([urlPath, file]) => {
+function buildPagesSitemap(performerHubs = [], performerLastMod = null) {
+  const rows = STATIC_PAGES.map(([urlPath, file]) => {
     const lastmod = gitLastModified(file);
     const alternates = urlPath === '/' ? renderXhtmlAlternates('') : null;
     return [
@@ -323,7 +324,19 @@ function buildPagesSitemap() {
       alternates,
       '  </url>',
     ].filter(Boolean).join('\n');
-  }), { xhtml: true });
+  });
+  if (Array.isArray(performerHubs) && performerHubs.length > 0) {
+    rows.push(
+      ['  <url>', `    <loc>${xmlEscape(`${BASE_URL}/pornstar`)}</loc>`, performerLastMod ? `    <lastmod>${performerLastMod}</lastmod>` : null, '  </url>'].filter(Boolean).join('\n')
+    );
+    for (const p of performerHubs) {
+      if (!p?.slug) continue;
+      rows.push(
+        ['  <url>', `    <loc>${xmlEscape(`${BASE_URL}/pornstar/${p.slug}`)}</loc>`, performerLastMod ? `    <lastmod>${performerLastMod}</lastmod>` : null, '  </url>'].filter(Boolean).join('\n')
+      );
+    }
+  }
+  return urlset(rows, { xhtml: true });
 }
 
 function buildCategoriesSitemap(catLastMod) {
@@ -600,11 +613,18 @@ async function main() {
 
   let compoundHubs = [];
   let compoundLastMod = todayStr;
+  let performerHubs = [];
+  let performerLastMod = todayStr;
   let tagCounts = {};
   try {
     const rawCompound = JSON.parse(await readFile(COMPOUND_PATH, 'utf8'));
     if (Array.isArray(rawCompound?.hubs)) compoundHubs = rawCompound.hubs;
     if (rawCompound?.generatedAt) compoundLastMod = String(rawCompound.generatedAt).slice(0, 10);
+  } catch {}
+  try {
+    const rawPerformers = JSON.parse(await readFile(PERFORMER_PATH, 'utf8'));
+    if (Array.isArray(rawPerformers?.performers)) performerHubs = rawPerformers.performers;
+    if (rawPerformers?.generatedAt) performerLastMod = String(rawPerformers.generatedAt).slice(0, 10);
   } catch {}
   let runtimeIndexableSet = null;
   try {
@@ -618,7 +638,7 @@ async function main() {
     }
   } catch {}
 
-  const pagesXml = buildPagesSitemap();
+  const pagesXml = buildPagesSitemap(performerHubs, performerLastMod);
   if (await writeIfChanged(path.join(SITEMAP_DIR, 'sitemap_pages.xml'), pagesXml)) changed.push('sitemap_pages.xml');
   indexEntries.push({ file: 'sitemap_pages.xml', lastmod: trackSitemapLastmod('sitemap_pages.xml', pagesXml) });
 

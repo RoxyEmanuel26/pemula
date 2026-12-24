@@ -44,6 +44,8 @@ import { renderStaticCategoryPage } from './lib/category-static-renderer.js';
 import { renderSearchPage, renderClientWatchPage } from './lib/client-pages-renderer.js';
 import { COMPOUND_HUB_DEFS, MIN_COMPOUND_VIDEOS } from './lib/taxonomy.js';
 import { isIndexable } from './lib/index-gate.js';
+import { extractPerformersFromVideo } from './lib/performer-extract.js';
+import { renderPerformerHubPage, renderPerformerIndexPage } from './lib/performer-renderer.js';
 
 const ROOT = process.cwd();
 const DIST = path.join(ROOT, 'dist');
@@ -137,11 +139,12 @@ function selectRelatedIdsFast(stableRingIds, stablePosMap, stableByTag, stableFe
 
 function buildVideoTitle(title, tag, durationSec = 0, javCode = null) {
   const brand = ' | LustHub';
-  const maxTitlePart = 60 - brand.length;
   let core = humanizeCopy(cleanSourceTitle(title) || String(title || '').trim());
   const is4k = /\b(4k|2160p|uhd)\b/i.test(core);
   const durMin = durationSec >= 60 ? Math.round(durationSec / 60) : 0;
-  const specSuffix = is4k ? ' (4K UHD)' : (durMin > 0 ? ` (${durMin}m HD)` : ' (Full HD)');
+  const qual = is4k ? '4K' : '1080p';
+  const fullSpec = durMin > 0 ? ` (${durMin} min, ${qual}) \u2013 Free` : ` (${qual}) \u2013 Free`;
+  const shortSpec = durMin > 0 ? ` (${durMin}m ${qual})` : ` (${qual})`;
 
   if (javCode) {
     const [prefix, num] = javCode.split('-');
@@ -153,19 +156,26 @@ function buildVideoTitle(title, tag, durationSec = 0, javCode = null) {
     }
   }
 
-  if (core.length > maxTitlePart) {
-    let truncated = core.slice(0, maxTitlePart).trim();
+  const maxTotal = 60;
+  const maxForCoreWithFull = maxTotal - fullSpec.length - brand.length;
+  if (core.length <= maxForCoreWithFull) {
+    return `${core}${fullSpec}${brand}`;
+  }
+  const maxForCoreWithShort = maxTotal - shortSpec.length - brand.length;
+  if (core.length <= maxForCoreWithShort) {
+    return `${core}${shortSpec}${brand}`;
+  }
+  const maxBare = maxTotal - brand.length;
+  if (core.length > maxBare) {
+    let truncated = core.slice(0, maxBare).trim();
     const lastSpace = truncated.lastIndexOf(' ');
     if (lastSpace > 20) truncated = truncated.slice(0, lastSpace);
     return `${truncated}${brand}`;
   }
-  if (!/\b(?:f?hd|4k|uhd)\b/i.test(core) && (core.length + specSuffix.length) <= maxTitlePart) {
-    return `${core}${specSuffix}${brand}`;
-  }
-  return `${core}${brand}`.slice(0, 62);
+  return `${core}${brand}`;
 }
 
-function buildStaticWatchHtml(videoId, enrichedData, index, stableCtx, allCompactById, staticHubSlugSet, siblingCache) {
+function buildStaticWatchHtml(videoId, enrichedData, index, stableCtx, allCompactById, staticHubSlugSet, activePerformerMap, siblingCache) {
   const domain = BASE_URL;
   const allCandidateTags = enrichedData.tags || [];
   let primaryTag = allCandidateTags[0] || 'viral';
@@ -180,15 +190,7 @@ function buildStaticWatchHtml(videoId, enrichedData, index, stableCtx, allCompac
   const decodedTitle = cleanSourceTitle(enrichedData.title) || enrichedData.title || 'HD Adult Video';
   const durationSec = Number(enrichedData.duration || 0);
   const javCode = extractJavCode(decodedTitle) || extractJavCode(enrichedData.seo_title || '');
-  let pageTitle = buildVideoTitle(decodedTitle, primaryTag, durationSec, javCode);
-  if (enrichedData.seo_title && enrichedData.seo_title.length >= 28 && enrichedData.seo_title.length <= 65) {
-    const cleanSeo = humanizeCopy(cleanSourceTitle(enrichedData.seo_title));
-    const barePrefix = `${decodedTitle} |`.toLowerCase();
-    const hasJavIfNeeded = !javCode || cleanSeo.toUpperCase().includes(javCode);
-    if (hasJavIfNeeded && cleanSeo && (!cleanSeo.toLowerCase().startsWith(barePrefix) || decodedTitle.length >= 26)) {
-      pageTitle = cleanSeo;
-    }
-  }
+  const pageTitle = buildVideoTitle(decodedTitle, primaryTag, durationSec, javCode);
 
   const videoSlug = enrichedData.slug || slugify(decodedTitle, 80, videoId);
   const expectedSlug = `${videoId}-${videoSlug}`;
@@ -196,17 +198,22 @@ function buildStaticWatchHtml(videoId, enrichedData, index, stableCtx, allCompac
   const catSlug = CURATED_SET.has(slugify(primaryTag, 40, '')) ? slugify(primaryTag, 40, 'viral') : 'viral';
   const catName = formatCategoryName(catSlug);
 
-  let metaDesc = `Watch ${decodedTitle} free in full HD on ${SITE_DOMAIN}. Instant mobile and desktop playback with zero account signup.`;
-  if (metaDesc.length > 155) metaDesc = metaDesc.slice(0, 152).replace(/\s+\S*$/, '').trim() + '...';
-  if (enrichedData.meta_description && enrichedData.meta_description.length >= 110 && enrichedData.meta_description.length <= 165) {
-    metaDesc = humanizeCopy(enrichedData.meta_description);
+  const is4k = /\b(4k|2160p|uhd)\b/i.test(`${decodedTitle} ${allCandidateTags.join(' ')}`);
+  const durMin = durationSec >= 60 ? Math.round(durationSec / 60) : 0;
+  const cleanTagList = allCandidateTags.map(t => String(t || '').trim()).filter(t => t && t.length <= 24).slice(0, 3);
+  const fallbackDesc = `Watch ${decodedTitle} (${durMin > 0 ? `${durMin} min, ` : ''}${is4k ? '4K' : '1080p'}) free on ${SITE_DOMAIN}.${cleanTagList.length ? ` Tagged ${cleanTagList.join(', ')}.` : ''} Instant playback, zero signup.`;
+  let metaDesc = fallbackDesc.length > 158 ? fallbackDesc.slice(0, 155).replace(/\s+\S*$/, '').trim() + '...' : fallbackDesc;
+
+  const rawMd = String(enrichedData.meta_description || '').trim();
+  const isBoilerplateMd = /stream the adult video titled|enjoy smooth streaming|clear visual quality/i.test(rawMd);
+  if (rawMd && !isBoilerplateMd && rawMd.length >= 100 && rawMd.length <= 165) {
+    metaDesc = humanizeCopy(rawMd);
   }
 
   const thumbUrl = normalizeUrl(enrichedData.thumbnail || `${domain}/assets/icons/og-image.png`);
   const embedUrl = normalizeUrl(`https://www.eporner.com/embed/${videoId}/`);
   const durationBadge = formatDurationBadge(durationSec);
   const humanDur = formatHumanDuration(durationSec);
-  const is4k = /\b(4k|2160p|uhd)\b/i.test(`${decodedTitle} ${allCandidateTags.join(' ')}`);
   const qualityBadge = is4k ? '4K UHD' : '1080p HD';
   const viewCountRaw = Number(enrichedData.views || 0);
   const uploadDateRaw = enrichedData.generated_at || '';
@@ -237,17 +244,8 @@ function buildStaticWatchHtml(videoId, enrichedData, index, stableCtx, allCompac
     canonicalUrl
   );
 
+  // V5 Phase 3: Drop generic watch FAQPage schema (kept strictly on category/home hubs)
   const graphItems = [webPageNode, videoObject, breadcrumbList];
-  if (Array.isArray(enrichedData.faq) && enrichedData.faq.length > 0) {
-    graphItems.push({
-      '@type': 'FAQPage',
-      'mainEntity': enrichedData.faq.map(f => ({
-        '@type': 'Question',
-        'name': humanizeCopy(f.question),
-        'acceptedAnswer': { '@type': 'Answer', 'text': humanizeCopy(f.answer) },
-      })),
-    });
-  }
 
   const relatedIds = selectRelatedIdsFast(
     stableCtx.ringIds,
@@ -264,7 +262,11 @@ function buildStaticWatchHtml(videoId, enrichedData, index, stableCtx, allCompac
     return { id: rid, title: c.t || '', slug: c.s || rid, thumbnail: c.th || '', duration: Number(c.du || 0), views: Number(c.vw || 0), date: c.at || '' };
   }).filter(Boolean);
 
-  // Spider-trap protection: static curated/compound tags link to /c/<slug>; raw tags link to /search?q=... (rel="nofollow")
+  // Link active verified performers (/pornstar/{slug}) directly from watch page
+  const matchedPerformers = extractPerformersFromVideo(decodedTitle, allCandidateTags)
+    .filter(p => activePerformerMap.has(p.slug))
+    .slice(0, 3);
+
   const uniqueTags = [];
   const seenTagSlugs = new Set();
   for (const tag of allCandidateTags) {
@@ -276,16 +278,26 @@ function buildStaticWatchHtml(videoId, enrichedData, index, stableCtx, allCompac
     uniqueTags.push({ label: cleanT, slug: tSlug, isStaticHub: staticHubSlugSet.has(tSlug) });
     if (uniqueTags.length >= 6) break;
   }
-  const tagsHtml = uniqueTags.length > 0
-    ? `<div class="lh-dir-pills lh-w-tags">${uniqueTags.map(t => t.isStaticHub
+  const performerPillsHtml = matchedPerformers
+    .map(p => `<a href="/pornstar/${escapeHtml(p.slug)}" class="lh-dir-pill lh-pill-hi">${escapeHtml(p.name)}</a>`)
+    .join('');
+  const tagsHtml = (performerPillsHtml || uniqueTags.length > 0)
+    ? `<div class="lh-dir-pills lh-w-tags">${performerPillsHtml}${uniqueTags.map(t => t.isStaticHub
         ? `<a href="/c/${escapeHtml(t.slug)}" class="lh-dir-pill">${escapeHtml(t.label)}</a>`
         : `<a href="/search?q=${encodeURIComponent(t.label)}" rel="nofollow" class="lh-dir-pill">${escapeHtml(t.label)}</a>`
       ).join('')}</div>`
     : '';
 
-  const summaryParas = humanizeCopy(enrichedData.summary || '').split(/\n+/).map(p => p.trim()).filter(Boolean).map(p => `<p>${escapeHtml(p)}</p>`).join('');
-  const highlightsLi = (enrichedData.highlights || []).map(h => `<li>${escapeHtml(humanizeCopy(h))}</li>`).join('');
-  const faqHtml = (enrichedData.faq || []).map(f => `<div class="lh-faq-item"><h3>${escapeHtml(humanizeCopy(f.question))}</h3><p>${escapeHtml(humanizeCopy(f.answer))}</p></div>`).join('');
+  const rawSummary = String(enrichedData.summary || '').trim();
+  const cleanSummary = /experience the .* adult video feature|stream this content in high definition with reliable playback/i.test(rawSummary)
+    ? metaDesc
+    : humanizeCopy(rawSummary);
+  const summaryParas = cleanSummary.split(/\n+/).map(p => p.trim()).filter(Boolean).map(p => `<p>${escapeHtml(p)}</p>`).join('');
+  const highlightsLi = (enrichedData.highlights || [])
+    .map(h => humanizeCopy(h))
+    .filter(h => h && !/available on lusthub|high definition quality|adult video$/i.test(h))
+    .map(h => `<li>${escapeHtml(h)}</li>`)
+    .join('');
 
   let siblingHubsHtml = siblingCache.get(catSlug);
   if (!siblingHubsHtml) {
@@ -297,6 +309,7 @@ function buildStaticWatchHtml(videoId, enrichedData, index, stableCtx, allCompac
   const nextCard = relatedCards[0] || null;
   const nextVideoHref = nextCard ? `/v/${nextCard.id}-${nextCard.slug || nextCard.id}` : `/c/${catSlug}`;
   const ogVideoMeta = `<meta property="og:video" content="${escapeHtml(embedUrl)}">`;
+  const playCtaLabel = is4k ? 'Play Free in 4K' : 'Play Free in HD';
 
   const bodyHtml = `
 <nav class="lh-breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a><span>/</span><a href="/c/${escapeHtml(catSlug)}">${escapeHtml(catName)}</a><span>/</span><span class="lh-crumb-cur">${escapeHtml(decodedTitle)}</span></nav>
@@ -305,8 +318,8 @@ function buildStaticWatchHtml(videoId, enrichedData, index, stableCtx, allCompac
     <div class="lh-player-shell">
       <div class="lh-player-facade" role="button" tabindex="0" data-lh-player-facade="1" data-video-id="${escapeHtml(videoId)}" data-embed="${escapeHtml(embedUrl)}" data-title="${escapeHtml(decodedTitle)}" data-duration="${escapeHtml(durationBadge)}">
         <img src="${escapeHtml(thumbUrl)}" alt="${escapeHtml(decodedTitle)}" fetchpriority="high" width="1280" height="720">
-        <button type="button" class="lh-play-circle" aria-label="Play"></button>
-        <div class="lh-facade-bar"><span class="lh-facade-pill">${escapeHtml(qualityBadge)} &bull; Play Free</span>${durationBadge ? `<span class="lh-badge-dur lh-p-dur">${escapeHtml(durationBadge)}</span>` : ''}</div>
+        <button type="button" class="lh-play-circle" aria-label="${escapeHtml(playCtaLabel)}"></button>
+        <div class="lh-facade-bar"><span class="lh-facade-pill">${escapeHtml(playCtaLabel)}</span>${durationBadge ? `<span class="lh-badge-dur lh-p-dur">${escapeHtml(durationBadge)}</span>` : ''}</div>
       </div>
       <noscript><iframe src="${escapeHtml(embedUrl)}" allowfullscreen loading="lazy" title="${escapeHtml(decodedTitle)}"></iframe></noscript>
     </div>
@@ -333,22 +346,24 @@ function buildStaticWatchHtml(videoId, enrichedData, index, stableCtx, allCompac
       ${tagsHtml}
     </div>
     ${renderNativeBannerHtml('lh-native-watch')}
-    <details class="lh-section-card lh-ov lh-ov-details" open>
-      <summary class="lh-ov-summary"><h2>Video Overview &amp; Specs</h2><span class="lh-ov-chev" aria-hidden="true"></span></summary>
-      <div class="lh-ov-body">
-      ${summaryParas}
-      <div class="lh-specs-grid">
-        <div class="lh-spec-tile"><span class="lh-spec-label">Category</span><a href="/c/${escapeHtml(catSlug)}" class="lh-spec-value lh-accent-txt">${escapeHtml(catName)}</a></div>
-        ${humanDur ? `<div class="lh-spec-tile"><span class="lh-spec-label">Runtime</span><span class="lh-spec-value">${escapeHtml(humanDur)}</span></div>` : ''}
-        ${viewCountRaw > 0 ? `<div class="lh-spec-tile"><span class="lh-spec-label">Views</span><span class="lh-spec-value">${viewCountRaw.toLocaleString('en-US')}</span></div>` : ''}
-        ${publishedDay ? `<div class="lh-spec-tile"><span class="lh-spec-label">Published</span><span class="lh-spec-value">${escapeHtml(publishedDay)}</span></div>` : ''}
-        <div class="lh-spec-tile"><span class="lh-spec-label">Format</span><span class="lh-spec-value">${escapeHtml(qualityBadge)} &bull; 18+</span></div>
-      </div>
-      ${highlightsLi ? `<h3 class="lh-h3">Key Highlights</h3><ul class="lh-hl">${highlightsLi}</ul>` : ''}
-      <div class="lh-sub-wrap"><span class="lh-sub-lbl">Related Hubs</span><div class="lh-dir-pills">${siblingHubsHtml}</div></div>
-      ${faqHtml ? `<h3 class="lh-h3">Frequently Asked Questions</h3><div class="lh-faq-grid">${faqHtml}</div>` : ''}
-      </div>
-    </details>
+    <div class="lh-ov-wrap">
+      <details class="lh-ov-details" open>
+        <summary class="lh-ov-summary"><h2>Video Overview &amp; Specs</h2></summary>
+        <div class="lh-ov-body">
+          ${summaryParas}
+          <div class="lh-specs-grid">
+            <div class="lh-spec-tile"><span class="lh-spec-label">Category</span><a href="/c/${escapeHtml(catSlug)}" class="lh-spec-value lh-accent-txt">${escapeHtml(catName)}</a></div>
+            ${matchedPerformers[0] ? `<div class="lh-spec-tile"><span class="lh-spec-label">Performer</span><a href="/pornstar/${escapeHtml(matchedPerformers[0].slug)}" class="lh-spec-value lh-accent-txt">${escapeHtml(matchedPerformers[0].name)}</a></div>` : ''}
+            ${humanDur ? `<div class="lh-spec-tile"><span class="lh-spec-label">Runtime</span><span class="lh-spec-value">${escapeHtml(humanDur)}</span></div>` : ''}
+            ${viewCountRaw > 0 ? `<div class="lh-spec-tile"><span class="lh-spec-label">Views</span><span class="lh-spec-value">${viewCountRaw.toLocaleString('en-US')}</span></div>` : ''}
+            ${publishedDay ? `<div class="lh-spec-tile"><span class="lh-spec-label">Published</span><span class="lh-spec-value">${escapeHtml(publishedDay)}</span></div>` : ''}
+            <div class="lh-spec-tile"><span class="lh-spec-label">Format</span><span class="lh-spec-value">${escapeHtml(qualityBadge)} &bull; 18+</span></div>
+          </div>
+          ${highlightsLi ? `<h3 class="lh-h3">Key Highlights</h3><ul class="lh-hl">${highlightsLi}</ul>` : ''}
+          <div class="lh-sub-wrap"><span class="lh-sub-lbl">Related Hubs</span><div class="lh-dir-pills">${siblingHubsHtml}</div></div>
+        </div>
+      </details>
+    </div>
   </div>
   <aside class="lh-watch-sidebar" aria-label="Up Next">
     <div class="lh-ad-slot-player-side ad-space" id="playerAdSide"></div>
@@ -357,7 +372,7 @@ function buildStaticWatchHtml(videoId, enrichedData, index, stableCtx, allCompac
     <div class="lh-ad-slot-player-side ad-space" id="adBannerContent"></div>
   </aside>
 </div>
-${relatedGridHtml ? `<section class="lh-rel-sec" aria-label="Related HD Videos"><div class="lh-hero-bar lh-rel-bar"><h2 class="lh-rel-h2">Related <span>${escapeHtml(catName)}</span> HD Videos</h2><a href="/c/${escapeHtml(catSlug)}" class="lh-btn">Browse All &rarr;</a></div><div class="lh-grid" id="lhRelatedGrid">${relatedGridHtml}</div></section>` : ''}`;
+${relatedGridHtml ? `<section class="lh-rel-sec lh-reveal" aria-label="Related HD Videos"><div class="lh-hero-bar lh-rel-bar"><h2 class="lh-rel-h2">Related <span>${escapeHtml(catName)}</span> HD Videos</h2><a href="/c/${escapeHtml(catSlug)}" class="lh-btn">Browse All &rarr;</a></div><div class="lh-grid" id="lhRelatedGrid">${relatedGridHtml}</div></section>` : ''}`;
 
   const passGate = enrichedData.ix === 1 || (enrichedData.ix !== 0 && isIndexable(enrichedData));
   const watchRobots = passGate
@@ -371,6 +386,7 @@ ${relatedGridHtml ? `<section class="lh-rel-sec" aria-label="Related HD Videos">
     canonicalUrl,
     ogType: 'video.other',
     ogImage: thumbUrl,
+    preloadImageUrl: thumbUrl,
     ogExtraMeta: ogVideoMeta,
     robots: watchRobots,
     hreflangPath: null,
@@ -519,15 +535,18 @@ async function main() {
     path.join(DIST, 'assets', 'css'),
     path.join(DIST, 'assets', 'js'),
     path.join(DIST, 'assets', 'data'),
+    path.join(DIST, 'assets', 'fonts'),
     path.join(DIST, 'c'),
+    path.join(DIST, 'pornstar'),
     path.join(DIST, 'v'),
     ...EU_LOCALES.map(lang => path.join(DIST, lang, 'c')),
   ];
   await Promise.all(dirs.map(d => mkdir(d, { recursive: true })));
 
-  // Copy ONLY active public static assets & sitemaps (no dead legacy gallery/loader/ads.js!)
+  // Copy ONLY active public static assets, self-hosted fonts & sitemaps
   await Promise.all([
     cp(path.join(ROOT, 'assets', 'icons'), path.join(DIST, 'assets', 'icons'), { recursive: true }),
+    cp(path.join(ROOT, 'assets', 'fonts'), path.join(DIST, 'assets', 'fonts'), { recursive: true }),
     cp(path.join(ROOT, 'sitemaps'), path.join(DIST, 'sitemaps'), { recursive: true }),
     ...ACTIVE_ASSET_FILES.map(([src, dst]) => cp(path.join(ROOT, src), path.join(DIST, dst))),
     ...PUBLIC_ROOT_FILES.map(async (f) => {
@@ -586,6 +605,19 @@ async function main() {
     }
   }
 
+  // 4B. Verified Performer Hubs (/pornstar + /pornstar/{slug}, strictly >= 6 indexable videos)
+  const activePerformers = Array.isArray(index.performers) ? index.performers : [];
+  const activePerformerMap = new Map(activePerformers.map(p => [p.slug, p]));
+  if (activePerformers.length > 0) {
+    tasks.push([path.join(DIST, 'pornstar.html'), renderPerformerIndexPage({ performers: activePerformers })]);
+    for (const performer of activePerformers) {
+      tasks.push([
+        path.join(DIST, 'pornstar', `${performer.slug}.html`),
+        renderPerformerHubPage({ performer, allPerformers: activePerformers, index, allCardsById: allCompactById }),
+      ]);
+    }
+  }
+
   // 5. 100% of Verified Catalog Watch Pages (Deterministic ID-stable ring over indexable pool for PageRank focus + ~85% Vercel dedup!)
   const orderedIds = (index.orderedIds || []).slice(0, STATIC_WATCH_LIMIT);
   const ringSourceIds = Array.isArray(index.indexableIds) && index.indexableIds.length > 0 ? index.indexableIds : orderedIds;
@@ -605,7 +637,7 @@ async function main() {
     const raw = allCompactById.get(vid);
     const expanded = expandRuntimeVideo(raw);
     if (!expanded) continue;
-    const { fileName, html, indexable } = buildStaticWatchHtml(vid, expanded, index, stableCtx, allCompactById, staticHubSlugSet, siblingCache);
+    const { fileName, html, indexable } = buildStaticWatchHtml(vid, expanded, index, stableCtx, allCompactById, staticHubSlugSet, activePerformerMap, siblingCache);
     if (!/^[a-zA-Z0-9_-]{5,120}\.html$/.test(fileName)) continue;
     tasks.push([path.join(DIST, 'v', fileName), html]);
     watchBuilt++;
@@ -621,7 +653,7 @@ async function main() {
   const elapsed = ((performance.now() - t0) / 1000).toFixed(2);
   console.log(
     `Built ${tasks.length} V5 static files into dist/ in ${elapsed}s (${(totalBytes / 1024 / 1024).toFixed(2)} MB generated): ` +
-    `8 homes, 7 discovery (incl. /4k) + /search + /watch + suggest.json, ${PRIMARY_GLOBAL_CATEGORIES.length} core EN + ${activeCompoundDefs.length} compound + ${EU_LOCALES.length * EU_LOCALIZED_CATEGORIES.length} EU hubs, ${watchBuilt} watch pages (${watchIndexable} indexable, ${watchNoindex} noindex).`
+    `8 homes, 7 discovery (incl. /4k) + /pornstar + ${activePerformers.length} performer hubs + /search + /watch + suggest.json, ${PRIMARY_GLOBAL_CATEGORIES.length} core EN + ${activeCompoundDefs.length} compound + ${EU_LOCALES.length * EU_LOCALIZED_CATEGORIES.length} EU hubs, ${watchBuilt} watch pages (${watchIndexable} indexable, ${watchNoindex} noindex).`
   );
 }
 

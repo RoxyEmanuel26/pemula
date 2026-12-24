@@ -20,6 +20,7 @@ import {
 import { SHARD_COUNT, getShardKey } from '../lib/runtime-store.js';
 import { COMPOUND_HUB_DEFS, MIN_COMPOUND_VIDEOS } from '../lib/taxonomy.js';
 import { evaluateIndexGate } from '../lib/index-gate.js';
+import { extractPerformersFromVideo, MIN_PERFORMER_VIDEOS } from '../lib/performer-extract.js';
 
 const CURATED_SET = new Set(PRIMARY_GLOBAL_CATEGORIES);
 const MAX_ACTIVE_CATALOG = Math.min(Math.max(parseInt(process.env.MAX_CATALOG_VIDEOS || '10000', 10) || 10000, 1000), 14000);
@@ -30,6 +31,7 @@ const RUNTIME_DIR = path.join(ROOT, 'data', 'runtime');
 const SHARDS_DIR = path.join(RUNTIME_DIR, 'shards');
 const INDEX_PATH = path.join(RUNTIME_DIR, 'index.json');
 const COMPOUND_OUT_PATH = path.join(ROOT, 'data', 'compound-hubs.json');
+const PERFORMER_OUT_PATH = path.join(ROOT, 'data', 'performer-hubs.json');
 
 const HUB_SYNONYM_REGEX = {
   '4k-uhd': /\b(4k|uhd|2160p|ultra\s*hd|60fps|1080p\s*60)\b/i,
@@ -113,6 +115,7 @@ async function main() {
   const scoredRows = [];
   const byTagDraft = new Map();
   const compoundDraft = new Map();
+  const performerDraft = new Map();
   const javRows = [];
   const javPrefixMap = new Map();
   const uhdRows = [];
@@ -230,6 +233,14 @@ async function main() {
           compoundDraft.get(cDef.slug).push({ id, score: qualityScore, duration, isUhd });
         }
       }
+
+      const matchedStars = extractPerformersFromVideo(title, tags);
+      for (const star of matchedStars) {
+        if (!performerDraft.has(star.slug)) {
+          performerDraft.set(star.slug, { slug: star.slug, name: star.name, region: star.region, rows: [] });
+        }
+        performerDraft.get(star.slug).rows.push({ id, score: qualityScore, duration, isUhd });
+      }
     }
   }
 
@@ -333,6 +344,26 @@ async function main() {
   }
   activeCompoundMeta.sort((a, b) => b.count - a.count || a.slug.localeCompare(b.slug));
 
+  // Activate ONLY verified performer hubs with >= MIN_PERFORMER_VIDEOS (6) indexable videos
+  const performers = [];
+  for (const entry of performerDraft.values()) {
+    const aliveList = entry.rows.filter(r => activeIdSet.has(r.id));
+    if (aliveList.length < MIN_PERFORMER_VIDEOS) continue;
+    aliveList.sort((a, b) => b.score - a.score);
+    const stats = computeHubStats(aliveList);
+    const thumb = aliveList.map(x => allCompactCards.get(x.id)?.th).find(Boolean) || '';
+    performers.push({
+      slug: entry.slug,
+      name: entry.name,
+      region: entry.region,
+      count: aliveList.length,
+      avgMin: stats[1],
+      thumb,
+      ids: aliveList.slice(0, 48).map(x => x.id),
+    });
+  }
+  performers.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+
   const javPrefixes = [...javPrefixMap.entries()]
     .map(([prefix, rows]) => {
       rows.sort((a, b) => b.score - a.score);
@@ -352,6 +383,9 @@ async function main() {
   for (const c of activeCompoundMeta) {
     for (const id of (byTag[c.slug] || []).slice(0, 8)) referencedIds.add(id);
   }
+  for (const p of performers) {
+    for (const id of (p.ids || []).slice(0, 12)) referencedIds.add(id);
+  }
   const cards = {};
   for (const id of referencedIds) {
     const c = allCompactCards.get(id);
@@ -359,7 +393,7 @@ async function main() {
   }
 
   const indexPayload = {
-    v: 7,
+    v: 8,
     at: new Date().toISOString(),
     n: indexableIds.length,
     totalAlive: orderedIds.length,
@@ -372,6 +406,7 @@ async function main() {
     uhdIds,
     javIds,
     javPrefixes,
+    performers,
     tagCounts,
     compoundCounts,
     hubStats,
@@ -385,6 +420,16 @@ async function main() {
   await writeFile(
     COMPOUND_OUT_PATH,
     JSON.stringify({ generatedAt: indexPayload.at, minVideos: MIN_COMPOUND_VIDEOS, count: activeCompoundMeta.length, hubs: activeCompoundMeta }, null, 2),
+    'utf8'
+  );
+  await writeFile(
+    PERFORMER_OUT_PATH,
+    JSON.stringify({
+      generatedAt: indexPayload.at,
+      minVideos: MIN_PERFORMER_VIDEOS,
+      count: performers.length,
+      performers: performers.map(({ slug, name, region, count, avgMin }) => ({ slug, name, region, count, avgMin })),
+    }, null, 2),
     'utf8'
   );
 
@@ -403,7 +448,7 @@ async function main() {
   const indexStat = await stat(INDEX_PATH);
   const avgShardKb = (totalShardBytes / SHARD_COUNT / 1024).toFixed(1);
   console.log(
-    `Built V5 sharded runtime: ${orderedIds.length} alive videos (${indexableIds.length} indexable, ${orderedIds.length - indexableIds.length} noindex) across ${SHARD_COUNT} shards (avg ${avgShardKb} KB, max ${(maxShardBytes / 1024).toFixed(1)} KB/shard) | index.json = ${(indexStat.size / 1024).toFixed(1)} KB (${Object.keys(cards).length} hot cards, ${activeCompoundMeta.length} active compound hubs, ${javIds.length} JAV across ${javPrefixes.length} studios, ${longest.length} long 20m+).`
+    `Built V5 sharded runtime: ${orderedIds.length} alive videos (${indexableIds.length} indexable, ${orderedIds.length - indexableIds.length} noindex) across ${SHARD_COUNT} shards (avg ${avgShardKb} KB, max ${(maxShardBytes / 1024).toFixed(1)} KB/shard) | index.json = ${(indexStat.size / 1024).toFixed(1)} KB (${Object.keys(cards).length} hot cards, ${activeCompoundMeta.length} active compound hubs, ${performers.length} performer hubs >= ${MIN_PERFORMER_VIDEOS}, ${javIds.length} JAV across ${javPrefixes.length} studios, ${longest.length} long 20m+).`
   );
 }
 

@@ -175,7 +175,7 @@
   function loadSharedSuggest() {
     if (sharedSuggestData) return Promise.resolve(sharedSuggestData);
     if (!sharedSuggestPromise) {
-      sharedSuggestPromise = fetch('/assets/data/suggest.json?v=207')
+      sharedSuggestPromise = fetch('/assets/data/suggest.json?v=300')
         .then(r => (r.ok ? r.json() : null))
         .then(d => { sharedSuggestData = d; return d; })
         .catch(() => null);
@@ -189,6 +189,10 @@
     if (sharedSuggestData && Array.isArray(sharedSuggestData.h)) {
       const match = sharedSuggestData.h.find(h => h[0] === s);
       if (match) return `${LOCALE_PREFIX && !match[3] ? LOCALE_PREFIX : ''}/c/${match[0]}`;
+    }
+    if (sharedSuggestData && Array.isArray(sharedSuggestData.p)) {
+      const pMatch = sharedSuggestData.p.find(p => p[0] === s);
+      if (pMatch) return `/pornstar/${pMatch[0]}`;
     }
     if (QUICK_CATEGORIES.includes(s)) return `${LOCALE_PREFIX}/c/${s}`;
     return null;
@@ -204,10 +208,16 @@
       const q = rawQ.trim().toLowerCase();
       if (!sharedSuggestData || q.length < 2) return null;
       const hubs = [];
+      for (const p of (sharedSuggestData.p || [])) {
+        if (p[0].includes(q) || p[1].toLowerCase().includes(q)) {
+          hubs.push({ title: p[1], href: `/pornstar/${p[0]}`, badge: `STAR ${p[2]}` });
+          if (hubs.length >= 3) break;
+        }
+      }
       for (const h of (sharedSuggestData.h || [])) {
         if (h[0].includes(q) || h[1].toLowerCase().includes(q)) {
           hubs.push({ title: h[1], href: `${LOCALE_PREFIX && !h[3] ? LOCALE_PREFIX : ''}/c/${h[0]}`, badge: String(h[2] || 'HUB') });
-          if (hubs.length >= 6) break;
+          if (hubs.length >= 7) break;
         }
       }
       const items = [];
@@ -999,6 +1009,26 @@
     });
   }
 
+  // ─── 8C. SUBTLE INTERSECTION-OBSERVER SCROLL REVEAL (Below-Fold Only, Motion-Safe) ───
+  function initScrollReveal() {
+    const els = document.querySelectorAll('.lh-reveal');
+    if (!els.length) return;
+    const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced || !('IntersectionObserver' in window)) {
+      els.forEach(el => el.classList.add('is-visible'));
+      return;
+    }
+    const io = new IntersectionObserver((entries, observer) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('is-visible');
+          observer.unobserve(entry.target);
+        }
+      });
+    }, { rootMargin: '0px 0px -32px 0px', threshold: 0.05 });
+    els.forEach(el => io.observe(el));
+  }
+
   // ─── INIT ───
   function init() {
     if (window.location.pathname === '/' && window.location.search) {
@@ -1010,6 +1040,7 @@
     }
     enforceDarkMode();
     initBrokenCardShield();
+    initScrollReveal();
     initLangDropdown();
     initSearch();
     initContinueWatching();

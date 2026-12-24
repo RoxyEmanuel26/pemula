@@ -96,6 +96,32 @@ const indexed = captureAll(index, /<loc>https:\/\/www\.lusthub\.my\.id\/(sitemap
 for (const name of indexed) if (!files.includes(name)) errors.push(`sitemap_index.xml references missing ${name}`);
 for (const name of files) if (!indexed.includes(name)) errors.push(`${name} is not referenced by sitemap_index.xml`);
 
+// Verify honest recent hash-based lastmod dates on sitemap_index.xml (never stale upload dates like 2015)
+const indexLastmods = captureAll(index, /<lastmod>(.*?)<\/lastmod>/g);
+for (const lm of indexLastmods) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(lm) || lm < '2025-01-01') {
+    errors.push(`sitemap_index.xml contains invalid or stale lastmod: ${lm}`);
+  }
+}
+
+// Verify 0 non-indexable video URLs leaked into video sitemaps
+try {
+  const runtimeIdx = JSON.parse(await readFile(path.join(ROOT, 'data', 'runtime', 'index.json'), 'utf8'));
+  if (Array.isArray(runtimeIdx?.indexableIds) && runtimeIdx.indexableIds.length > 0) {
+    const indexableSet = new Set(runtimeIdx.indexableIds);
+    let leaked = 0;
+    for (const [loc, srcFile] of seen.entries()) {
+      if (!srcFile.startsWith('sitemap_videos_')) continue;
+      const m = loc.match(/\/v\/([A-Za-z0-9_-]+?)-/);
+      if (m && !indexableSet.has(m[1])) {
+        leaked++;
+        if (leaked <= 5) errors.push(`${srcFile}: non-indexable video leaked into sitemap: ${loc}`);
+      }
+    }
+    if (leaked > 5) errors.push(`Total ${leaked} non-indexable videos leaked into sitemaps`);
+  }
+} catch {}
+
 try {
   const feed = await readFile(path.join(ROOT, 'feed.xml'), 'utf8');
   if (!feed.startsWith('<?xml version="1.0" encoding="UTF-8"?>') || !feed.includes('<rss version="2.0"')) {

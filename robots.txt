@@ -92,6 +92,7 @@ User-agent: YandexBot
 Allow: /
 Allow: /c/
 Allow: /v/
+Allow: /pornstar/
 Allow: /sitemaps/
 Allow: /sitemap_index.xml
 Allow: /sitemap.xml
@@ -105,12 +106,12 @@ Disallow: /*?page=
 Disallow: /*?order=
 Disallow: /*?q=
 Disallow: /*?ref=
-Crawl-delay: 2
 
 User-agent: Googlebot
 Allow: /
 Allow: /c/
 Allow: /v/
+Allow: /pornstar/
 Allow: /sitemaps/
 Allow: /sitemap_index.xml
 Allow: /sitemap.xml
@@ -144,6 +145,7 @@ User-agent: Bingbot
 Allow: /
 Allow: /c/
 Allow: /v/
+Allow: /pornstar/
 Allow: /sitemaps/
 Allow: /sitemap_index.xml
 Allow: /sitemap.xml
@@ -162,6 +164,7 @@ User-agent: Applebot
 Allow: /
 Allow: /c/
 Allow: /v/
+Allow: /pornstar/
 Allow: /sitemaps/
 Allow: /sitemap_index.xml
 Allow: /sitemap.xml
@@ -180,6 +183,7 @@ User-agent: DuckDuckBot
 Allow: /
 Allow: /c/
 Allow: /v/
+Allow: /pornstar/
 Allow: /sitemaps/
 Allow: /sitemap_index.xml
 Allow: /feed.xml
@@ -200,6 +204,7 @@ User-agent: PerplexityBot
 Allow: /
 Allow: /c/
 Allow: /v/
+Allow: /pornstar/
 Allow: /llms.txt
 Allow: /sitemap_index.xml
 Disallow: /api/

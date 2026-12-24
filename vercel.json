@@ -9,6 +9,10 @@
     { "source": "/sitemap_(pages|categories|compound|eu_locales|videos_\\d+)\\.xml", "destination": "/sitemaps/sitemap_$1.xml" }
   ],
   "redirects": [
+    { "source": "/sitemap.xml", "destination": "/sitemap_index.xml", "statusCode": 301 },
+    { "source": "/sitemaps/sitemap_video_:slug(.*)\\.xml", "destination": "/sitemap_index.xml", "statusCode": 301 },
+    { "source": "/sitemaps/sitemap_kategori.xml", "destination": "/sitemap_index.xml", "statusCode": 301 },
+    { "source": "/sitemaps/sitemap_tags.xml", "destination": "/sitemap_index.xml", "statusCode": 301 },
     { "source": "/video.html", "destination": "/", "permanent": true },
     { "source": "/video", "destination": "/", "permanent": true },
     { "source": "/category.html", "destination": "/categories", "permanent": true },

@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdir, readFile, readdir, stat, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
@@ -18,6 +19,7 @@ import {
   buildHreflangEntries,
 } from '../lib/schema.js';
 import { findRemovedFromEpornerBulk } from '../lib/eporner-removed.js';
+import { isIndexable } from '../lib/index-gate.js';
 
 const ROOT = process.cwd();
 const API_BASE = 'https://www.eporner.com/api/v2/video';
@@ -578,6 +580,20 @@ async function main() {
   const changed = [];
   const indexEntries = [];
   const todayStr = new Date().toISOString().slice(0, 10);
+  const sitemapMeta = (state.sitemapMeta && typeof state.sitemapMeta === 'object') ? { ...state.sitemapMeta } : {};
+  const activeSitemapFiles = new Set();
+
+  function trackSitemapLastmod(fileName, xmlContent) {
+    activeSitemapFiles.add(fileName);
+    const hash = createHash('sha256').update(xmlContent).digest('hex').slice(0, 16);
+    const prev = sitemapMeta[fileName];
+    if (prev && prev.hash === hash && /^\d{4}-\d{2}-\d{2}$/.test(prev.lastmod) && prev.lastmod >= '2025-01-01') {
+      return prev.lastmod;
+    }
+    sitemapMeta[fileName] = { hash, lastmod: todayStr };
+    return todayStr;
+  }
+
   const pagesLastMod = await fileLastModified('index.html') || todayStr;
   const catLastMod = await fileLastModified('data/category-descriptions.json') || todayStr;
   const euLastMod = await fileLastModified('data/eu-locales.json') || catLastMod;
@@ -590,34 +606,54 @@ async function main() {
     if (Array.isArray(rawCompound?.hubs)) compoundHubs = rawCompound.hubs;
     if (rawCompound?.generatedAt) compoundLastMod = String(rawCompound.generatedAt).slice(0, 10);
   } catch {}
-  let runtimeOrderedSet = null;
+  let runtimeIndexableSet = null;
   try {
     const runtimeIdx = JSON.parse(await readFile(path.join(ROOT, 'data', 'runtime', 'index.json'), 'utf8'));
     if (runtimeIdx?.tagCounts) tagCounts = runtimeIdx.tagCounts;
-    if (Array.isArray(runtimeIdx?.orderedIds) && runtimeIdx.orderedIds.length > 0) {
-      runtimeOrderedSet = new Set(runtimeIdx.orderedIds);
+    const idList = Array.isArray(runtimeIdx?.indexableIds) && runtimeIdx.indexableIds.length > 0
+      ? runtimeIdx.indexableIds
+      : runtimeIdx?.orderedIds;
+    if (Array.isArray(idList) && idList.length > 0) {
+      runtimeIndexableSet = new Set(idList);
     }
   } catch {}
 
-  if (await writeIfChanged(path.join(SITEMAP_DIR, 'sitemap_pages.xml'), buildPagesSitemap())) changed.push('sitemap_pages.xml');
-  if (await writeIfChanged(path.join(SITEMAP_DIR, 'sitemap_categories.xml'), buildCategoriesSitemap(catLastMod))) changed.push('sitemap_categories.xml');
+  const pagesXml = buildPagesSitemap();
+  if (await writeIfChanged(path.join(SITEMAP_DIR, 'sitemap_pages.xml'), pagesXml)) changed.push('sitemap_pages.xml');
+  indexEntries.push({ file: 'sitemap_pages.xml', lastmod: trackSitemapLastmod('sitemap_pages.xml', pagesXml) });
+
+  const categoriesXml = buildCategoriesSitemap(catLastMod);
+  if (await writeIfChanged(path.join(SITEMAP_DIR, 'sitemap_categories.xml'), categoriesXml)) changed.push('sitemap_categories.xml');
+  indexEntries.push({ file: 'sitemap_categories.xml', lastmod: trackSitemapLastmod('sitemap_categories.xml', categoriesXml) });
+
   if (compoundHubs.length > 0) {
-    if (await writeIfChanged(path.join(SITEMAP_DIR, 'sitemap_compound.xml'), buildCompoundSitemap(compoundHubs, compoundLastMod))) {
+    const compoundXml = buildCompoundSitemap(compoundHubs, compoundLastMod);
+    if (await writeIfChanged(path.join(SITEMAP_DIR, 'sitemap_compound.xml'), compoundXml)) {
       changed.push('sitemap_compound.xml');
     }
+    indexEntries.push({ file: 'sitemap_compound.xml', lastmod: trackSitemapLastmod('sitemap_compound.xml', compoundXml) });
   }
-  if (await writeIfChanged(path.join(SITEMAP_DIR, 'sitemap_eu_locales.xml'), buildEuLocalesSitemap(pagesLastMod, euLastMod))) changed.push('sitemap_eu_locales.xml');
 
-  indexEntries.push({ file: 'sitemap_pages.xml', lastmod: pagesLastMod });
-  indexEntries.push({ file: 'sitemap_categories.xml', lastmod: catLastMod });
-  if (compoundHubs.length > 0) {
-    indexEntries.push({ file: 'sitemap_compound.xml', lastmod: compoundLastMod });
-  }
-  indexEntries.push({ file: 'sitemap_eu_locales.xml', lastmod: euLastMod });
+  const euXml = buildEuLocalesSitemap(pagesLastMod, euLastMod);
+  if (await writeIfChanged(path.join(SITEMAP_DIR, 'sitemap_eu_locales.xml'), euXml)) changed.push('sitemap_eu_locales.xml');
+  indexEntries.push({ file: 'sitemap_eu_locales.xml', lastmod: trackSitemapLastmod('sitemap_eu_locales.xml', euXml) });
 
-  // Quality Gate + 1:1 Static Parity: ONLY genuine non-spam AI-enriched videos present in active static catalog (<= 10,000)
+  // V5 Quality Gate + 1:1 Static Parity: ONLY indexable non-spam AI-enriched videos enter video sitemaps & RSS
+  const passesGate = (v) => {
+    const e = enrichedMap[v.id];
+    if (!e) return false;
+    return isIndexable({
+      title: e.title || v.title,
+      seo_title: e.seo_title || '',
+      tags: Array.isArray(e.tags) ? e.tags : [],
+      summary: e.summary || '',
+      views: Math.max(Number(v.views || 0), Number(e.views || 0)),
+      duration: Math.max(Number(v.duration || 0), Number(e.duration || 0)),
+      status: e.status || 'enriched',
+    });
+  };
   const sitemapVideos = enrichedIds.size > 0
-    ? videos.filter((v) => enrichedIds.has(v.id) && !isSpamVideoTitle(v.title) && (!runtimeOrderedSet || runtimeOrderedSet.has(v.id)))
+    ? videos.filter((v) => enrichedIds.has(v.id) && !isSpamVideoTitle(v.title) && (!runtimeIndexableSet || runtimeIndexableSet.has(v.id)) && passesGate(v))
     : videos.filter((v) => !isSpamVideoTitle(v.title));
 
   const keep = new Set();
@@ -627,13 +663,18 @@ async function main() {
     const file = `sitemap_videos_${String(index).padStart(3, '0')}.xml`;
     keep.add(file);
     videoFiles.push(file);
-    if (await writeIfChanged(path.join(SITEMAP_DIR, file), buildVideoSitemap(chunk, enrichedMap))) changed.push(file);
-    indexEntries.push({ file, lastmod: chunk[0]?.published.slice(0, 10) || null });
+    const videoXml = buildVideoSitemap(chunk, enrichedMap);
+    if (await writeIfChanged(path.join(SITEMAP_DIR, file), videoXml)) changed.push(file);
+    indexEntries.push({ file, lastmod: trackSitemapLastmod(file, videoXml) });
+  }
+
+  for (const key of Object.keys(sitemapMeta)) {
+    if (!activeSitemapFiles.has(key)) delete sitemapMeta[key];
   }
 
   const removedFiles = await removeObsoleteSitemaps(keep);
   const indexXml = buildIndex(indexEntries);
-  if (await writeIfChanged(STATE_PATH, `${JSON.stringify({ version: 1, videos })}\n`)) changed.push('data/sitemap-state.json');
+  if (await writeIfChanged(STATE_PATH, `${JSON.stringify({ version: 1, sitemapMeta, videos })}\n`)) changed.push('data/sitemap-state.json');
   if (await writeIfChanged(path.join(ROOT, 'sitemap.xml'), indexXml)) changed.push('sitemap.xml');
   if (await writeIfChanged(path.join(ROOT, 'sitemap_index.xml'), indexXml)) changed.push('sitemap_index.xml');
   if (await writeIfChanged(FEED_PATH, buildRssFeed(sitemapVideos, enrichedMap))) changed.push('feed.xml');

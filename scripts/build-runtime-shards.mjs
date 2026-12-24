@@ -19,6 +19,7 @@ import {
 } from '../lib/schema.js';
 import { SHARD_COUNT, getShardKey } from '../lib/runtime-store.js';
 import { COMPOUND_HUB_DEFS, MIN_COMPOUND_VIDEOS } from '../lib/taxonomy.js';
+import { evaluateIndexGate } from '../lib/index-gate.js';
 
 const CURATED_SET = new Set(PRIMARY_GLOBAL_CATEGORIES);
 const MAX_ACTIVE_CATALOG = Math.min(Math.max(parseInt(process.env.MAX_CATALOG_VIDEOS || '10000', 10) || 10000, 1000), 14000);
@@ -171,55 +172,73 @@ async function main() {
     allCompactCards.set(id, cardCompact);
 
     const qualityScore = scoreUsEuQuality(title, tags, views, thumb, fullCompact.sm);
-    const javCode = extractJavCode(title) || extractJavCode(entry.seo_title || '');
+    const gate = evaluateIndexGate({
+      title,
+      seo_title: entry.seo_title || '',
+      tags,
+      summary: fullCompact.sm,
+      views,
+      duration,
+      status: 'enriched',
+    });
+    const isIdx = gate.indexable;
+    fullCompact.ix = isIdx ? 1 : 0;
+
+    const javCode = gate.javCode || extractJavCode(title) || extractJavCode(entry.seo_title || '');
     const isIndo = INDO_LANG_RE.test(`${title} ${tags.join(' ')}`);
     const combinedHay = `${title} ${tags.join(' ')} ${stateRec?.keywords || ''} ${entry.seo_title || ''}`;
-    const isUhd = HUB_SYNONYM_REGEX['4k-uhd'].test(combinedHay);
-    scoredRows.push({ id, title, tags, score: qualityScore, views, duration, at: publishedDay, javCode, isIndo, isUhd });
-    if (isUhd && !isIndo) {
-      uhdRows.push({ id, score: qualityScore, views, duration });
-    }
-    for (const [loc, re] of Object.entries(LOCALE_PRIORITY_REGEX)) {
-      if (!isIndo && re.test(combinedHay)) {
-        localeDraft[loc].push({ id, score: qualityScore });
+    const isUhd = gate.is4k || HUB_SYNONYM_REGEX['4k-uhd'].test(combinedHay);
+    scoredRows.push({ id, title, tags, score: qualityScore, views, duration, at: publishedDay, javCode, isIndo, isUhd, indexable: isIdx });
+
+    // Only indexable high-demand Tier-1/EU/JAV videos populate Homepage, Discovery, Category & Compound Hubs
+    if (isIdx) {
+      if (isUhd && !isIndo) {
+        uhdRows.push({ id, score: qualityScore, views, duration });
       }
-    }
-    if (javCode) {
-      javRows.push({ id, code: javCode, score: qualityScore, at: publishedDay });
-      const prefix = String(javCode).split('-')[0].toUpperCase();
-      if (prefix && /^[A-Z0-9]{2,6}$/.test(prefix)) {
-        if (!javPrefixMap.has(prefix)) javPrefixMap.set(prefix, []);
-        javPrefixMap.get(prefix).push({ id, code: javCode, score: qualityScore });
+      for (const [loc, re] of Object.entries(LOCALE_PRIORITY_REGEX)) {
+        if (!isIndo && re.test(combinedHay)) {
+          localeDraft[loc].push({ id, score: qualityScore });
+        }
       }
-    }
+      if (javCode) {
+        javRows.push({ id, code: javCode, score: qualityScore, at: publishedDay });
+        const prefix = String(javCode).split('-')[0].toUpperCase();
+        if (prefix && /^[A-Z0-9]{2,6}$/.test(prefix)) {
+          if (!javPrefixMap.has(prefix)) javPrefixMap.set(prefix, []);
+          javPrefixMap.get(prefix).push({ id, code: javCode, score: qualityScore });
+        }
+      }
 
-    const tagKeys = new Set();
-    for (const tag of tags) {
-      const tSlug = slugify(tag, 40, '');
-      if (tSlug) tagKeys.add(tSlug);
-    }
-    for (const [hubSlug, matcher] of CURATED_MATCHERS) {
-      if (matcher.test(combinedHay)) tagKeys.add(hubSlug);
-    }
-    if (javCode) tagKeys.add('japanese');
+      const tagKeys = new Set();
+      for (const tag of tags) {
+        const tSlug = slugify(tag, 40, '');
+        if (tSlug) tagKeys.add(tSlug);
+      }
+      for (const [hubSlug, matcher] of CURATED_MATCHERS) {
+        if (matcher.test(combinedHay)) tagKeys.add(hubSlug);
+      }
+      if (javCode) tagKeys.add('japanese');
 
-    for (const key of tagKeys) {
-      if (!byTagDraft.has(key)) byTagDraft.set(key, []);
-      byTagDraft.get(key).push({ id, score: qualityScore, duration, isUhd });
-    }
+      for (const key of tagKeys) {
+        if (!byTagDraft.has(key)) byTagDraft.set(key, []);
+        byTagDraft.get(key).push({ id, score: qualityScore, duration, isUhd });
+      }
 
-    for (const cDef of COMPOUND_HUB_DEFS) {
-      if (cDef.match[0].test(combinedHay) && cDef.match[1].test(combinedHay)) {
-        if (!compoundDraft.has(cDef.slug)) compoundDraft.set(cDef.slug, []);
-        compoundDraft.get(cDef.slug).push({ id, score: qualityScore, duration, isUhd });
+      for (const cDef of COMPOUND_HUB_DEFS) {
+        if (cDef.match[0].test(combinedHay) && cDef.match[1].test(combinedHay)) {
+          if (!compoundDraft.has(cDef.slug)) compoundDraft.set(cDef.slug, []);
+          compoundDraft.get(cDef.slug).push({ id, score: qualityScore, duration, isUhd });
+        }
       }
     }
   }
 
-  scoredRows.sort((a, b) => b.score - a.score || b.at.localeCompare(a.at) || a.id.localeCompare(b.id));
+  scoredRows.sort((a, b) => Number(b.indexable) - Number(a.indexable) || b.score - a.score || b.at.localeCompare(a.at) || a.id.localeCompare(b.id));
   const activeRows = scoredRows.slice(0, MAX_ACTIVE_CATALOG);
   const activeIdSet = new Set(activeRows.map(r => r.id));
   const orderedIds = activeRows.map(r => r.id);
+  const indexableRows = activeRows.filter(r => r.indexable);
+  const indexableIds = indexableRows.map(r => r.id);
 
   // Prune evicted videos beyond MAX_ACTIVE_CATALOG from shards so 100% of active catalog fits in static dist/
   if (scoredRows.length > MAX_ACTIVE_CATALOG) {
@@ -230,18 +249,18 @@ async function main() {
     }
   }
 
-  const featured = activeRows
+  const featured = indexableRows
     .filter(r => !r.isIndo && r.score >= 25 && !/[^\x00-\x7F]/.test(r.title) && r.title.length >= 16)
     .slice(0, 160)
     .map(r => r.id);
 
-  const topViewed = [...activeRows]
+  const topViewed = [...indexableRows]
     .filter(r => !r.isIndo && r.views > 0 && !/[^\x00-\x7F]/.test(r.title))
     .sort((a, b) => b.views - a.views || b.score - a.score)
     .slice(0, 120)
     .map(r => r.id);
 
-  const longest = [...activeRows]
+  const longest = [...indexableRows]
     .filter(r => !r.isIndo && r.duration >= 1200 && !/[^\x00-\x7F]/.test(r.title))
     .sort((a, b) => b.duration - a.duration || b.views - a.views)
     .slice(0, 120)
@@ -340,11 +359,13 @@ async function main() {
   }
 
   const indexPayload = {
-    v: 6,
+    v: 7,
     at: new Date().toISOString(),
-    n: orderedIds.length,
+    n: indexableIds.length,
+    totalAlive: orderedIds.length,
     shardCount: SHARD_COUNT,
     orderedIds,
+    indexableIds,
     featured,
     topViewed,
     longest,
@@ -382,7 +403,7 @@ async function main() {
   const indexStat = await stat(INDEX_PATH);
   const avgShardKb = (totalShardBytes / SHARD_COUNT / 1024).toFixed(1);
   console.log(
-    `Built V2.0 sharded runtime: ${orderedIds.length} alive videos across ${SHARD_COUNT} shards (avg ${avgShardKb} KB, max ${(maxShardBytes / 1024).toFixed(1)} KB/shard) | index.json = ${(indexStat.size / 1024).toFixed(1)} KB (${Object.keys(cards).length} hot cards, ${activeCompoundMeta.length} active compound hubs, ${javIds.length} JAV across ${javPrefixes.length} studios, ${longest.length} long 20m+).`
+    `Built V5 sharded runtime: ${orderedIds.length} alive videos (${indexableIds.length} indexable, ${orderedIds.length - indexableIds.length} noindex) across ${SHARD_COUNT} shards (avg ${avgShardKb} KB, max ${(maxShardBytes / 1024).toFixed(1)} KB/shard) | index.json = ${(indexStat.size / 1024).toFixed(1)} KB (${Object.keys(cards).length} hot cards, ${activeCompoundMeta.length} active compound hubs, ${javIds.length} JAV across ${javPrefixes.length} studios, ${longest.length} long 20m+).`
   );
 }
 

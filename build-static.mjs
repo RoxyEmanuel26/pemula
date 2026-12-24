@@ -43,6 +43,7 @@ import { renderDiscoverPages, buildSuggestJson } from './lib/discover-renderer.j
 import { renderStaticCategoryPage } from './lib/category-static-renderer.js';
 import { renderSearchPage, renderClientWatchPage } from './lib/client-pages-renderer.js';
 import { COMPOUND_HUB_DEFS, MIN_COMPOUND_VIDEOS } from './lib/taxonomy.js';
+import { isIndexable } from './lib/index-gate.js';
 
 const ROOT = process.cwd();
 const DIST = path.join(ROOT, 'dist');
@@ -358,6 +359,11 @@ function buildStaticWatchHtml(videoId, enrichedData, index, stableCtx, allCompac
 </div>
 ${relatedGridHtml ? `<section class="lh-rel-sec" aria-label="Related HD Videos"><div class="lh-hero-bar lh-rel-bar"><h2 class="lh-rel-h2">Related <span>${escapeHtml(catName)}</span> HD Videos</h2><a href="/c/${escapeHtml(catSlug)}" class="lh-btn">Browse All &rarr;</a></div><div class="lh-grid" id="lhRelatedGrid">${relatedGridHtml}</div></section>` : ''}`;
 
+  const passGate = enrichedData.ix === 1 || (enrichedData.ix !== 0 && isIndexable(enrichedData));
+  const watchRobots = passGate
+    ? 'index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1'
+    : 'noindex, follow';
+
   const html = renderPageShell({
     lang: 'en',
     title: pageTitle,
@@ -366,7 +372,7 @@ ${relatedGridHtml ? `<section class="lh-rel-sec" aria-label="Related HD Videos">
     ogType: 'video.other',
     ogImage: thumbUrl,
     ogExtraMeta: ogVideoMeta,
-    robots: 'index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1',
+    robots: watchRobots,
     hreflangPath: null,
     schemas: [buildGraphSchema(graphItems)],
     activeNav: catSlug === 'japanese' ? 'jav' : (is4k ? '4k' : 'home'),
@@ -377,12 +383,16 @@ ${relatedGridHtml ? `<section class="lh-rel-sec" aria-label="Related HD Videos">
     bodyHtml,
   });
 
-  return { fileName: `${expectedSlug}.html`, html };
+  return { fileName: `${expectedSlug}.html`, html, indexable: passGate };
 }
 
 function buildCloudflareRedirects(sitemapXmlFiles) {
   const lines = [
-    '# Legacy redirects',
+    '# Legacy redirects (incl. legacy Yandex sitemaps -> master index)',
+    '/sitemap.xml /sitemap_index.xml 301',
+    '/sitemaps/sitemap_video_* /sitemap_index.xml 301',
+    '/sitemaps/sitemap_kategori.xml /sitemap_index.xml 301',
+    '/sitemaps/sitemap_tags.xml /sitemap_index.xml 301',
     '/video.html / 301',
     '/video / 301',
     '/category.html /categories 301',
@@ -576,9 +586,10 @@ async function main() {
     }
   }
 
-  // 5. 100% of Verified Catalog Watch Pages (Deterministic ID-stable ring for ~85% better Vercel storage deduplication!)
+  // 5. 100% of Verified Catalog Watch Pages (Deterministic ID-stable ring over indexable pool for PageRank focus + ~85% Vercel dedup!)
   const orderedIds = (index.orderedIds || []).slice(0, STATIC_WATCH_LIMIT);
-  const stableRingIds = [...orderedIds].sort();
+  const ringSourceIds = Array.isArray(index.indexableIds) && index.indexableIds.length > 0 ? index.indexableIds : orderedIds;
+  const stableRingIds = [...ringSourceIds].sort();
   const stablePosMap = new Map(stableRingIds.map((id, i) => [id, i]));
   const stableByTag = {};
   for (const [slug, arr] of Object.entries(index.byTag || {})) {
@@ -588,14 +599,18 @@ async function main() {
   const stableCtx = { ringIds: stableRingIds, posMap: stablePosMap, byTag: stableByTag, featured: stableFeatured };
   const siblingCache = new Map();
   let watchBuilt = 0;
+  let watchIndexable = 0;
+  let watchNoindex = 0;
   for (const vid of orderedIds) {
     const raw = allCompactById.get(vid);
     const expanded = expandRuntimeVideo(raw);
     if (!expanded) continue;
-    const { fileName, html } = buildStaticWatchHtml(vid, expanded, index, stableCtx, allCompactById, staticHubSlugSet, siblingCache);
+    const { fileName, html, indexable } = buildStaticWatchHtml(vid, expanded, index, stableCtx, allCompactById, staticHubSlugSet, siblingCache);
     if (!/^[a-zA-Z0-9_-]{5,120}\.html$/.test(fileName)) continue;
     tasks.push([path.join(DIST, 'v', fileName), html]);
     watchBuilt++;
+    if (indexable) watchIndexable++;
+    else watchNoindex++;
   }
 
   // 6. Cloudflare Pages native _redirects & _headers
@@ -605,8 +620,8 @@ async function main() {
   const totalBytes = await writeBatch(tasks, 48);
   const elapsed = ((performance.now() - t0) / 1000).toFixed(2);
   console.log(
-    `Built ${tasks.length} V4.0 static files into dist/ in ${elapsed}s (${(totalBytes / 1024 / 1024).toFixed(2)} MB generated): ` +
-    `8 homes, 7 discovery (incl. /4k) + /search + /watch + suggest.json, ${PRIMARY_GLOBAL_CATEGORIES.length} core EN + ${activeCompoundDefs.length} compound + ${EU_LOCALES.length * EU_LOCALIZED_CATEGORIES.length} EU hubs, ${watchBuilt} watch pages (100% catalog).`
+    `Built ${tasks.length} V5 static files into dist/ in ${elapsed}s (${(totalBytes / 1024 / 1024).toFixed(2)} MB generated): ` +
+    `8 homes, 7 discovery (incl. /4k) + /search + /watch + suggest.json, ${PRIMARY_GLOBAL_CATEGORIES.length} core EN + ${activeCompoundDefs.length} compound + ${EU_LOCALES.length * EU_LOCALIZED_CATEGORIES.length} EU hubs, ${watchBuilt} watch pages (${watchIndexable} indexable, ${watchNoindex} noindex).`
   );
 }
 

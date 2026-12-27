@@ -57,6 +57,16 @@ for (const name of files) {
       if (!block.includes('<video:requires_subscription>no</video:requires_subscription>')) {
         errors.push(`${name}: ${location} missing video:requires_subscription`);
       }
+      if (!block.includes('<video:live>no</video:live>')) {
+        errors.push(`${name}: ${location} missing video:live`);
+      }
+      if (!/<video:category>[^<]+<\/video:category>/.test(block)) {
+        errors.push(`${name}: ${location} missing video:category`);
+      }
+      const vTitleMatch = block.match(/<video:title>([\s\S]*?)<\/video:title>/);
+      if (vTitleMatch && vTitleMatch[1].length > 100) {
+        errors.push(`${name}: ${location} video:title exceeds 100 XML chars (${vTitleMatch[1].length})`);
+      }
       const ratingMatch = block.match(/<video:rating>(.*?)<\/video:rating>/);
       if (ratingMatch) {
         const rv = Number(ratingMatch[1]);
@@ -140,6 +150,9 @@ try {
   const feed = await readFile(path.join(ROOT, 'feed.xml'), 'utf8');
   if (!feed.startsWith('<?xml version="1.0" encoding="UTF-8"?>') || !feed.includes('<rss version="2.0"')) {
     errors.push('feed.xml: invalid RSS 2.0 structure');
+  }
+  if (!feed.includes('<rating>RTA-5042-1996-1400-1577-RTA</rating>')) {
+    errors.push('feed.xml: missing RTA-5042-1996-1400-1577-RTA channel rating');
   }
 } catch {
   errors.push('feed.xml: missing RSS feed file');

@@ -3,13 +3,13 @@
 > Fast, mobile-first 18+ NSFW streaming gallery and curated viral video platform optimized for instant HD & 4K playback across North America, Europe (EN, DE, FR, ES, IT, NL, PT, PL), and global devices without mandatory accounts or app downloads.
 
 ## Overview
-lusthub.my.id provides high-definition streaming of trending adult videos, 4K UHD releases, creator showcases, JAV studio code hubs, European & US amateur scenes, 64 curated global categories, 175+ verified long-tail compound hubs, curated performer profiles (`/pornstar/:slug`), and 6 discovery charts across 8 localized portals (`/` English, `/de` Deutsch, `/fr` Français, `/es` Español, `/it` Italiano, `/nl` Nederlands, `/pt` Português, `/pl` Polski). The platform combines zero-serverless static CDN HTML, 9-way bidirectional `hreflang` with per-locale `Content-Language` HTTP headers, and unified Schema.org `@graph` metadata (`WebSite`, `Organization`, `WebPage`, `VideoObject`, `ProfilePage`, `Person`, `CollectionPage`, `ItemList`, `FAQPage`) for rapid discovery across traditional and AI search engines.
+lusthub.my.id provides high-definition streaming of trending adult videos, 4K UHD releases, creator showcases, JAV studio code hubs, European & US amateur scenes, 64 curated global categories, 195+ verified long-tail compound hubs, 55+ curated performer profiles (`/pornstar/:slug`), and 6 discovery charts across 8 localized portals (`/` English, `/de` Deutsch, `/fr` Français, `/es` Español, `/it` Italiano, `/nl` Nederlands, `/pt` Português, `/pl` Polski). The platform combines zero-serverless static CDN HTML, 9-way bidirectional `hreflang` with per-locale `Content-Language` HTTP headers, HSTS HTTPS security, and unified Schema.org `@graph` metadata (`WebSite`, `Organization`, `WebPage`, `VideoObject`, `ProfilePage`, `Person`, `CollectionPage`, `ItemList`, `FAQPage`) for rapid discovery across traditional and AI search engines.
 
 ## Sitemap, Feed & Technical Endpoints
 <!-- AUTO:SITEMAPS:START -->
 - Master Sitemap Index: https://www.lusthub.my.id/sitemap_index.xml
 - Core Category Sitemap (64 EN Hubs): https://www.lusthub.my.id/sitemap_categories.xml
-- Long-Tail Compound Hub Sitemap (177 US/EU/JAV Niches): https://www.lusthub.my.id/sitemap_compound.xml
+- Long-Tail Compound Hub Sitemap (197 US/EU/JAV Niches): https://www.lusthub.my.id/sitemap_compound.xml
 - European Localized Sitemap (455 DE/FR/ES/IT/NL/PT/PL Hubs): https://www.lusthub.my.id/sitemap_eu_locales.xml
 - Video Sitemap 001: https://www.lusthub.my.id/sitemap_videos_001.xml
 - Video Sitemap 002: https://www.lusthub.my.id/sitemap_videos_002.xml
@@ -18,8 +18,7 @@ lusthub.my.id provides high-definition streaming of trending adult videos, 4K UH
 - Video Sitemap 005: https://www.lusthub.my.id/sitemap_videos_005.xml
 - Video Sitemap 006: https://www.lusthub.my.id/sitemap_videos_006.xml
 - Video Sitemap 007: https://www.lusthub.my.id/sitemap_videos_007.xml
-- Video Sitemap 008: https://www.lusthub.my.id/sitemap_videos_008.xml
-- Discovery, Performers (42), JAV Studios (10) & Static Pages Sitemap: https://www.lusthub.my.id/sitemap_pages.xml
+- Discovery, Performers (64), JAV Studios (18) & Static Pages Sitemap: https://www.lusthub.my.id/sitemap_pages.xml
 - RSS Video Feed: https://www.lusthub.my.id/feed.xml
 - Robots Policy: https://www.lusthub.my.id/robots.txt
 <!-- AUTO:SITEMAPS:END -->
@@ -40,8 +39,8 @@ lusthub.my.id provides high-definition streaming of trending adult videos, 4K UH
 - [Top Rated](https://www.lusthub.my.id/top-rated): Most viewed and highest-engagement HD videos.
 - [Longest 20m+ Movies](https://www.lusthub.my.id/longest): Full-length 20+ minute uncut adult movies and extended releases.
 - [JAV Studio Code Index](https://www.lusthub.my.id/jav): Uncensored & English-subtitled Japanese JAV releases indexed by studio prefix code, with dedicated static studio hubs (`/jav/fc2`, `/jav/jur`, `/jav/sone`, `/jav/snis`, `/jav/dldss`, `/jav/atid`, `/jav/nsps`, `/jav/adn`, `/jav/gvh`, `/jav/juq`, `/jav/mida`).
-- [Pornstars & Performers Directory](https://www.lusthub.my.id/pornstar): Verified US, European, and JAV performer profiles (`/pornstar/:slug`) backed by `ProfilePage` + `Person` structured data.
-- [All Categories Directory](https://www.lusthub.my.id/categories): Visual directory of all 64 core global categories and 175+ verified long-tail compound hubs.
+- [Pornstars & Performers Directory](https://www.lusthub.my.id/pornstar): 55+ verified US, European, and JAV performer profiles (`/pornstar/:slug`) backed by `ProfilePage` + `Person` structured data (including [Nagi Hikaru](https://www.lusthub.my.id/pornstar/nagi-hikaru), [Anita Blond](https://www.lusthub.my.id/pornstar/anita-blond), [Mary Tachibana](https://www.lusthub.my.id/pornstar/mary-tachibana), [Saeko Matsushita](https://www.lusthub.my.id/pornstar/saeko-matsushita), [Angela White](https://www.lusthub.my.id/pornstar/angela-white), [Dani Daniels](https://www.lusthub.my.id/pornstar/dani-daniels), [Ririko Kinoshita](https://www.lusthub.my.id/pornstar/ririko-kinoshita), [Hana Haruna](https://www.lusthub.my.id/pornstar/hana-haruna)).
+- [All Categories Directory](https://www.lusthub.my.id/categories): Visual directory of all 64 core global categories and 195+ verified long-tail compound hubs (including [4K Japanese JAV](https://www.lusthub.my.id/c/4k-japanese), [Japanese Mature](https://www.lusthub.my.id/c/japanese-mature), [Vintage European Classics](https://www.lusthub.my.id/c/vintage-european), [MILF in Stockings](https://www.lusthub.my.id/c/milf-stockings), [Hotwife BBC](https://www.lusthub.my.id/c/hotwife-bbc)).
 
 ## US, UK & European Featured Categories (48 Core Hubs)
 - [MILF](https://www.lusthub.my.id/c/milf): Experienced women, stepmoms, and cougars in full 1080p HD.

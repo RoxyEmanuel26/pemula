@@ -57,20 +57,43 @@ jobs:
       - name: Validate sitemap limits, 9-way hreflang reciprocity, RSS feed, and video metadata
         run: node scripts/validate-sitemaps.mjs
 
-      - name: Submit ONLY newly added US & EU URLs to IndexNow (delta max 150 URLs)
-        run: node scripts/indexnow-submit.mjs
-
-      - name: Commit & push updated SEO catalog, sharded runtime, sitemaps, feed, and IndexNow state
+      - name: Commit & push updated SEO catalog, sharded runtime, sitemaps, and feed (triggers single Vercel deploy)
+        id: push_catalog
         shell: bash
         run: |
-          if git diff --quiet -- sitemap.xml sitemap_index.xml feed.xml llms.txt index.html 404.html about.html howto.html contact.html dmca.html privacy.html terms.html sitemaps data/sitemap-state.json data/enriched-videos.json data/runtime data/compound-hubs.json data/performer-hubs.json data/jav-studios.json data/enrich-quota-state.json data/indexnow-state.json; then
+          if git diff --quiet -- sitemap.xml sitemap_index.xml feed.xml llms.txt index.html 404.html about.html howto.html contact.html dmca.html privacy.html terms.html sitemaps data/sitemap-state.json data/enriched-videos.json data/runtime data/compound-hubs.json data/performer-hubs.json data/jav-studios.json data/enrich-quota-state.json; then
             echo "No new changes; skipping commit and deployment."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A sitemap.xml sitemap_index.xml feed.xml llms.txt index.html 404.html about.html howto.html contact.html dmca.html privacy.html terms.html sitemaps data/sitemap-state.json data/enriched-videos.json data/runtime data/compound-hubs.json data/performer-hubs.json data/jav-studios.json data/enrich-quota-state.json data/indexnow-state.json
-          git commit -m "chore(seo): weekly catalog, 100% static sitemap & feed refresh"
+          git add -A sitemap.xml sitemap_index.xml feed.xml llms.txt index.html 404.html about.html howto.html contact.html dmca.html privacy.html terms.html sitemaps data/sitemap-state.json data/enriched-videos.json data/runtime data/compound-hubs.json data/performer-hubs.json data/jav-studios.json data/enrich-quota-state.json
+          git commit -m "chore(seo): catalog, 100% static sitemap & feed refresh"
+          git pull --rebase origin "${GITHUB_REF_NAME}"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Wait for Vercel deployment to go live, then submit ONLY new URLs to IndexNow (zero 404 pings)
+        if: steps.push_catalog.outputs.changed == 'true'
+        shell: bash
+        run: |
+          echo "Waiting 65s for Vercel static build to finish before pinging Bing & Yandex via IndexNow..."
+          sleep 65
+          curl -fsS -o /dev/null -m 15 "https://www.lusthub.my.id/sitemap_index.xml?cb=$(date +%s)" || true
+          node scripts/indexnow-submit.mjs
+
+      - name: Persist updated IndexNow delta state (skipped by Vercel ignoreCommand — 0 extra deploys)
+        if: steps.push_catalog.outputs.changed == 'true'
+        shell: bash
+        run: |
+          if git diff --quiet -- data/indexnow-state.json; then
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/indexnow-state.json
+          git commit -m "chore(seo): sync IndexNow submitted state"
           git pull --rebase origin "${GITHUB_REF_NAME}"
           git push origin "HEAD:${GITHUB_REF_NAME}"

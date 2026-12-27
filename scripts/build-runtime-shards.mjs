@@ -19,10 +19,10 @@ import {
 } from '../lib/schema.js';
 import { SHARD_COUNT, getShardKey } from '../lib/runtime-store.js';
 import { COMPOUND_HUB_DEFS, MIN_COMPOUND_VIDEOS } from '../lib/taxonomy.js';
-import { evaluateIndexGate } from '../lib/index-gate.js';
+import { evaluateIndexGate, isNonEnglishTier3 } from '../lib/index-gate.js';
 import { extractPerformersFromVideo, MIN_PERFORMER_VIDEOS } from '../lib/performer-extract.js';
 
-export const MIN_JAV_STUDIO_VIDEOS = 5;
+export const MIN_JAV_STUDIO_VIDEOS = 4;
 
 const CURATED_SET = new Set(PRIMARY_GLOBAL_CATEGORIES);
 const MAX_ACTIVE_CATALOG = Math.min(Math.max(parseInt(process.env.MAX_CATALOG_VIDEOS || '10000', 10) || 10000, 1000), 14000);
@@ -100,7 +100,7 @@ function scoreUsEuQuality(title, tags, views, thumb, summary) {
   if (title.length >= 20 && title.length <= 80) score += 8;
   if (summary && summary.length >= 200) score += 10;
   else if (summary && summary.length >= 140) score += 6;
-  if (INDO_LANG_RE.test(combined) || /\b(tamil|bhabhi|mallu|hindi)\b/i.test(combined)) {
+  if (INDO_LANG_RE.test(combined) || isNonEnglishTier3(combined)) {
     score -= 80;
   }
   return score;

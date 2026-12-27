@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-27T07:55:39.239Z",
-  "minVideos": 5,
-  "count": 10,
+  "generatedAt": "2026-12-27T08:45:19.859Z",
+  "minVideos": 4,
+  "count": 18,
   "studios": [
     {
       "slug": "fc2",
@@ -12,8 +12,8 @@
     {
       "slug": "jur",
       "prefix": "JUR",
-      "count": 20,
-      "avgMin": 133
+      "count": 21,
+      "avgMin": 135
     },
     {
       "slug": "sone",
@@ -22,16 +22,22 @@
       "avgMin": 123
     },
     {
+      "slug": "dldss",
+      "prefix": "DLDSS",
+      "count": 9,
+      "avgMin": 130
+    },
+    {
       "slug": "snis",
       "prefix": "SNIS",
       "count": 9,
       "avgMin": 159
     },
     {
-      "slug": "dldss",
-      "prefix": "DLDSS",
-      "count": 8,
-      "avgMin": 127
+      "slug": "adn",
+      "prefix": "ADN",
+      "count": 7,
+      "avgMin": 114
     },
     {
       "slug": "atid",
@@ -40,15 +46,21 @@
       "avgMin": 114
     },
     {
+      "slug": "juq",
+      "prefix": "JUQ",
+      "count": 6,
+      "avgMin": 69
+    },
+    {
       "slug": "nsps",
       "prefix": "NSPS",
       "count": 6,
       "avgMin": 123
     },
     {
-      "slug": "adn",
-      "prefix": "ADN",
-      "count": 5,
+      "slug": "ssis",
+      "prefix": "SSIS",
+      "count": 6,
       "avgMin": 117
     },
     {
@@ -58,10 +70,46 @@
       "avgMin": 129
     },
     {
-      "slug": "juq",
-      "prefix": "JUQ",
-      "count": 5,
-      "avgMin": 77
+      "slug": "cjod",
+      "prefix": "CJOD",
+      "count": 4,
+      "avgMin": 140
+    },
+    {
+      "slug": "fsdss",
+      "prefix": "FSDSS",
+      "count": 4,
+      "avgMin": 124
+    },
+    {
+      "slug": "meyd",
+      "prefix": "MEYD",
+      "count": 4,
+      "avgMin": 128
+    },
+    {
+      "slug": "miaa",
+      "prefix": "MIAA",
+      "count": 4,
+      "avgMin": 161
+    },
+    {
+      "slug": "mida",
+      "prefix": "MIDA",
+      "count": 4,
+      "avgMin": 106
+    },
+    {
+      "slug": "royd",
+      "prefix": "ROYD",
+      "count": 4,
+      "avgMin": 149
+    },
+    {
+      "slug": "sdde",
+      "prefix": "SDDE",
+      "count": 4,
+      "avgMin": 113
     }
   ]
 }

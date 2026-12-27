@@ -54,7 +54,7 @@ const ROOT = process.cwd();
 const DIST = path.join(ROOT, 'dist');
 const CURATED_SET = new Set(PRIMARY_GLOBAL_CATEGORIES);
 const STATIC_WATCH_LIMIT = Math.min(Math.max(parseInt(process.env.STATIC_WATCH_LIMIT || '10000', 10) || 10000, 0), 14000);
-const PAGINATED_HUB_LIMIT = 24;
+const PAGINATED_HUB_LIMIT = 36;
 const STATIC_PAGES_PER_HUB = 3;
 
 const PUBLIC_ROOT_FILES = [
@@ -107,7 +107,8 @@ function selectRelatedIdsFast(stableRingIds, stablePosMap, stableByTag, stableFe
     const pos = stablePosMap.has(currentVideoId) ? stablePosMap.get(currentVideoId) : -1;
     if (pos !== -1) {
       const n = stableRingIds.length;
-      for (const offset of [1, 2, 3, n - 1]) addId(stableRingIds[(pos + offset) % n]);
+      // V7 Watts-Strogatz Small-World Deterministic Skip-Chord Ring: eliminates Click Depth 5-8 while keeping >95% byte stability
+      for (const offset of [1, 137, 1301, n - 1]) addId(stableRingIds[(pos + offset) % n]);
     }
   }
 
@@ -230,6 +231,7 @@ function buildStaticWatchHtml(
   if (rawMd && !isBoilerplateMd && rawMd.length >= 100 && rawMd.length <= 158) {
     metaDesc = humanizeCopy(rawMd);
   }
+  metaDesc = humanizeCopy(metaDesc);
   if (metaDesc.length > 158) metaDesc = metaDesc.slice(0, 155).replace(/\s+\S*$/, '').trim() + '...';
 
   const thumbUrl = normalizeUrl(enrichedData.thumbnail || `${domain}/assets/icons/og-image.png`);
@@ -472,6 +474,8 @@ function buildCloudflareHeaders() {
   return `/*
   Cache-Control: public, max-age=3600, s-maxage=604800, stale-while-revalidate=2592000
   Rating: RTA-5042-1996-1400-1577-RTA
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  Referrer-Policy: strict-origin-when-cross-origin
   X-Content-Type-Options: nosniff
   X-Frame-Options: SAMEORIGIN
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), accelerometer=(), gyroscope=(), magnetometer=(), interest-cohort=()

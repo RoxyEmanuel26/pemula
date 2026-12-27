@@ -14,14 +14,16 @@ import {
   slugify,
   cleanSourceTitle,
   extractJavCode,
+  truncateCleanClause,
   buildCleanVideoTitle,
+  formatCategoryName,
   humanizeCopy,
   isSpamVideoTitle,
   normalizeUrl,
   buildHreflangEntries,
 } from '../lib/schema.js';
 import { findRemovedFromEpornerBulk } from '../lib/eporner-removed.js';
-import { isIndexable } from '../lib/index-gate.js';
+import { isIndexable, isNonEnglishTier3 } from '../lib/index-gate.js';
 
 const ROOT = process.cwd();
 const API_BASE = 'https://www.eporner.com/api/v2/video';
@@ -408,13 +410,35 @@ function normalizeSitemapRating(rawRate) {
   return scaled.toFixed(1);
 }
 
+const CURATED_PRIMARY_SET = new Set(PRIMARY_GLOBAL_CATEGORIES);
+
+function clampXmlVideoTitle(rawTitle, javCode) {
+  let limit = 92;
+  while (limit >= 48) {
+    const candidate = buildCleanVideoTitle(rawTitle, 0, javCode, limit, '');
+    if (xmlEscape(candidate).length <= 100) return candidate;
+    limit -= 6;
+  }
+  return truncateCleanClause(rawTitle, 64);
+}
+
+function pickPrimaryCategoryName(tags = [], title = '') {
+  for (const tag of Array.isArray(tags) ? tags : []) {
+    const s = slugify(tag, 40, '');
+    if (CURATED_PRIMARY_SET.has(s)) return formatCategoryName(s);
+  }
+  if (/\b(4k|2160p|uhd)\b/i.test(title)) return '4K UHD';
+  if (/\b(jav|japanese)\b/i.test(title)) return 'Japanese';
+  return 'HD Adult Videos';
+}
+
 function buildVideoSitemap(videos, enrichedMap) {
   return urlset(videos.map((video) => {
     const e = enrichedMap[video.id];
     const cleanOrig = cleanSourceTitle(e?.title || video.title) || video.title;
     const javCode = extractJavCode(cleanOrig) || extractJavCode(e?.seo_title || '');
     const durVal = Number(video.duration || e?.duration || 0);
-    const title = buildCleanVideoTitle(cleanOrig, 0, javCode, 95, '');
+    const title = clampXmlVideoTitle(cleanOrig, javCode);
     const desc = humanizeCopy(e?.meta_description || video.description).slice(0, 200);
     const thumb = normalizeUrl(e?.thumbnail && e.thumbnail.includes('_360') ? e.thumbnail : video.thumbnail);
     const duration = durVal > 0 ? `\n      <video:duration>${Math.floor(durVal)}</video:duration>` : '';
@@ -425,21 +449,23 @@ function buildVideoSitemap(videos, enrichedMap) {
     const tagList = Array.isArray(e?.tags)
       ? e.tags.map(t => String(t || '').trim()).filter(t => t && t.length <= 32).slice(0, 5)
       : [];
+    const primaryCat = pickPrimaryCategoryName(tagList, cleanOrig);
     const tagsXml = tagList.map(t => `\n      <video:tag>${xmlEscape(t)}</video:tag>`).join('');
     const pubIso = String(video.published || '2026-01-01T00:00:00Z').replace(/\.\d+Z$/, 'Z');
     const canonicalSlug = e?.slug || video.slug;
-    return `  <url>\n    <loc>${xmlEscape(`${BASE_URL}/v/${video.id}-${canonicalSlug}`)}</loc>\n    <lastmod>${pubIso.slice(0, 10)}</lastmod>\n    <video:video>\n      <video:thumbnail_loc>${xmlEscape(thumb)}</video:thumbnail_loc>\n      <video:title>${xmlEscape(title)}</video:title>\n      <video:description>${xmlEscape(desc)}</video:description>\n      <video:player_loc>${xmlEscape(video.player)}</video:player_loc>${duration}${viewCountXml}${ratingXml}\n      <video:publication_date>${pubIso}</video:publication_date>\n      <video:family_friendly>no</video:family_friendly>\n      <video:requires_subscription>no</video:requires_subscription>${tagsXml}\n    </video:video>\n  </url>`;
+    return `  <url>\n    <loc>${xmlEscape(`${BASE_URL}/v/${video.id}-${canonicalSlug}`)}</loc>\n    <lastmod>${pubIso.slice(0, 10)}</lastmod>\n    <video:video>\n      <video:thumbnail_loc>${xmlEscape(thumb)}</video:thumbnail_loc>\n      <video:title>${xmlEscape(title)}</video:title>\n      <video:description>${xmlEscape(desc)}</video:description>\n      <video:player_loc>${xmlEscape(video.player)}</video:player_loc>${duration}${viewCountXml}${ratingXml}\n      <video:publication_date>${pubIso}</video:publication_date>\n      <video:family_friendly>no</video:family_friendly>\n      <video:requires_subscription>no</video:requires_subscription>\n      <video:live>no</video:live>\n      <video:category>${xmlEscape(primaryCat)}</video:category>${tagsXml}\n    </video:video>\n  </url>`;
   }), { video: true });
 }
 
 function buildRssFeed(videos, enrichedMap) {
-  const indoRe = /\b(indo|indonesia|bokep|mertua|mantu|ngewe|memek|kontol|colmek|ngentot|jilbab|pasutri|mahasiswi|tante|rumahan|pantai|entot|tobrut)\b/i;
-  const cleanFeedVideos = videos.filter((v) => !isSpamVideoTitle(v.title) && !indoRe.test(v.title) && !/[^\x00-\x7F]/.test(v.title) && v.title.length >= 14);
+  const cleanFeedVideos = videos.filter((v) => !isSpamVideoTitle(v.title) && !isNonEnglishTier3(v.title) && !/[^\x00-\x7F]/.test(v.title) && v.title.length >= 14);
   const feedSource = cleanFeedVideos.length >= 25 ? cleanFeedVideos : videos;
   const latestItems = feedSource.slice(0, 50).map((video) => {
     const e = enrichedMap[video.id];
+    const cleanOrig = cleanSourceTitle(e?.title || video.title) || video.title;
+    const javCode = extractJavCode(cleanOrig) || extractJavCode(e?.seo_title || '');
     const link = `${BASE_URL}/v/${video.id}-${e?.slug || video.slug}`;
-    const title = humanizeCopy(e?.seo_title || video.title);
+    const title = buildCleanVideoTitle(cleanOrig, 0, javCode, 80, '');
     const desc = humanizeCopy(e?.meta_description || video.description);
     const thumb = normalizeUrl(video.thumbnail);
     const pubDate = new Date(video.published).toUTCString();
@@ -461,6 +487,7 @@ function buildRssFeed(videos, enrichedMap) {
     <link>${BASE_URL}/</link>
     <description>Daily verified US, UK, European, and JAV 1080p and 4K adult streams on lusthub.my.id.</description>
     <language>en-us</language>
+    <rating>RTA-5042-1996-1400-1577-RTA</rating>
     <lastBuildDate>${new Date().toUTCString()}</lastBuildDate>
     <atom:link href="${BASE_URL}/feed.xml" rel="self" type="application/rss+xml" />
 ${latestItems.join('\n')}
@@ -681,11 +708,11 @@ async function main() {
     const uhdPages = uhdLen >= 72 ? 3 : (uhdLen >= 48 ? 2 : 1);
     for (let p = 2; p <= uhdPages; p++) paginatedPaths.push(`/4k/page/${p}`);
 
-    const top24 = PRIMARY_GLOBAL_CATEGORIES
+    const topPaginated = PRIMARY_GLOBAL_CATEGORIES
       .filter(s => (runtimeIdx?.byTag?.[s]?.length || 0) >= 72)
       .sort((a, b) => (runtimeIdx?.tagCounts?.[b] || 0) - (runtimeIdx?.tagCounts?.[a] || 0))
-      .slice(0, 24);
-    for (const slug of top24) {
+      .slice(0, 36);
+    for (const slug of topPaginated) {
       paginatedPaths.push(`/c/${slug}/page/2`, `/c/${slug}/page/3`);
     }
   } catch {}

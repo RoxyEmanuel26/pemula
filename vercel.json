@@ -28,6 +28,20 @@
     { "source": "/", "has": [{ "type": "query", "key": "q", "value": "(?<term>[^&]+)" }], "destination": "/search?q=:term", "permanent": true }
   ],
   "headers": [
+    { "source": "/de", "headers": [{ "key": "Content-Language", "value": "de" }] },
+    { "source": "/de/(.*)", "headers": [{ "key": "Content-Language", "value": "de" }] },
+    { "source": "/fr", "headers": [{ "key": "Content-Language", "value": "fr" }] },
+    { "source": "/fr/(.*)", "headers": [{ "key": "Content-Language", "value": "fr" }] },
+    { "source": "/es", "headers": [{ "key": "Content-Language", "value": "es" }] },
+    { "source": "/es/(.*)", "headers": [{ "key": "Content-Language", "value": "es" }] },
+    { "source": "/it", "headers": [{ "key": "Content-Language", "value": "it" }] },
+    { "source": "/it/(.*)", "headers": [{ "key": "Content-Language", "value": "it" }] },
+    { "source": "/nl", "headers": [{ "key": "Content-Language", "value": "nl" }] },
+    { "source": "/nl/(.*)", "headers": [{ "key": "Content-Language", "value": "nl" }] },
+    { "source": "/pt", "headers": [{ "key": "Content-Language", "value": "pt" }] },
+    { "source": "/pt/(.*)", "headers": [{ "key": "Content-Language", "value": "pt" }] },
+    { "source": "/pl", "headers": [{ "key": "Content-Language", "value": "pl" }] },
+    { "source": "/pl/(.*)", "headers": [{ "key": "Content-Language", "value": "pl" }] },
     {
       "source": "/assets/(.*)",
       "headers": [

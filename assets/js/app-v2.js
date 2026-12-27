@@ -194,6 +194,10 @@
       const pMatch = sharedSuggestData.p.find(p => p[0] === s);
       if (pMatch) return `/pornstar/${pMatch[0]}`;
     }
+    if (sharedSuggestData && Array.isArray(sharedSuggestData.j)) {
+      const jMatch = sharedSuggestData.j.find(j => j[0] === s);
+      if (jMatch) return `/jav/${jMatch[0]}`;
+    }
     if (QUICK_CATEGORIES.includes(s)) return `${LOCALE_PREFIX}/c/${s}`;
     return null;
   }
@@ -212,6 +216,12 @@
         if (p[0].includes(q) || p[1].toLowerCase().includes(q)) {
           hubs.push({ title: p[1], href: `/pornstar/${p[0]}`, badge: `STAR ${p[2]}` });
           if (hubs.length >= 3) break;
+        }
+      }
+      for (const j of (sharedSuggestData.j || [])) {
+        if (j[0] === q || j[1].toLowerCase().includes(q)) {
+          hubs.push({ title: `${j[1]} JAV Studio`, href: `/jav/${j[0]}`, badge: `JAV ${j[2]}` });
+          if (hubs.length >= 5) break;
         }
       }
       for (const h of (sharedSuggestData.h || [])) {

@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
  * scripts/build-runtime-shards.mjs
- * Compiles the scalable V2.0 sharded runtime store:
- * - data/runtime/index.json (bounded lightweight index + card metadata for home/category/discover)
- * - data/runtime/shards/{00..3f}.json (64 hash-sharded full-detail JSON buckets, ~115 KB each)
- * Eliminates the monolithic JSON cold-start cliff even at 50,000+ videos.
+ * Compiles the V6 Precision SEO sharded runtime store:
+ * - data/runtime/index.json (bounded lightweight index + card metadata + performers + javStudios)
+ * - data/runtime/shards/{00..3f}.json (64 hash-sharded full-detail JSON buckets)
+ * - Canonical deduplication across duplicate title / JAV code re-uploads (sets ix=0, dp=winnerId)
  */
 
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
@@ -22,6 +22,8 @@ import { COMPOUND_HUB_DEFS, MIN_COMPOUND_VIDEOS } from '../lib/taxonomy.js';
 import { evaluateIndexGate } from '../lib/index-gate.js';
 import { extractPerformersFromVideo, MIN_PERFORMER_VIDEOS } from '../lib/performer-extract.js';
 
+export const MIN_JAV_STUDIO_VIDEOS = 5;
+
 const CURATED_SET = new Set(PRIMARY_GLOBAL_CATEGORIES);
 const MAX_ACTIVE_CATALOG = Math.min(Math.max(parseInt(process.env.MAX_CATALOG_VIDEOS || '10000', 10) || 10000, 1000), 14000);
 const ROOT = process.cwd();
@@ -32,6 +34,7 @@ const SHARDS_DIR = path.join(RUNTIME_DIR, 'shards');
 const INDEX_PATH = path.join(RUNTIME_DIR, 'index.json');
 const COMPOUND_OUT_PATH = path.join(ROOT, 'data', 'compound-hubs.json');
 const PERFORMER_OUT_PATH = path.join(ROOT, 'data', 'performer-hubs.json');
+const JAV_STUDIOS_OUT_PATH = path.join(ROOT, 'data', 'jav-studios.json');
 
 const HUB_SYNONYM_REGEX = {
   '4k-uhd': /\b(4k|uhd|2160p|ultra\s*hd|60fps|1080p\s*60)\b/i,
@@ -45,7 +48,7 @@ const HUB_SYNONYM_REGEX = {
   'german': /\b(german|deutsch|berlin|munich|hamburg|austrian|swiss)\b/i,
   'french': /\b(french|francaise|paris|lyon|belgian)\b/i,
   'spanish': /\b(spanish|espanol|madrid|barcelona|latina)\b/i,
-  'italian': /\b(italian|italiana|rome|milan|italy)\b/i,
+  'italian': /\b(italian|italiana|italy|rome|milan)\b/i,
   'british': /\b(british|london|english\s+amateur|\buk\b|england)\b/i,
   'czech': /\b(czech|prague|slovak)\b/i,
   'russian': /\b(russian|moscow|slavic|ukrainian)\b/i,
@@ -58,7 +61,7 @@ const HUB_SYNONYM_REGEX = {
   'tiktok-viral': /\b(tiktok|fyp|viral\s*reel|viral\s*clip|trending\s*leak|social\s*leak)\b/i,
 };
 
-const INDO_LANG_RE = /\b(indo|indonesia|bokep|mertua|mantu|ngewe|memek|kontol|colmek|ngentot|jilbab|pasutri|mahasiswi|tante|rumahan|pantai|entot|dengerin|mantep|brondong|crot|sepong|sange|tobrut|binal|ukhti|skandal)\b/i;
+const INDO_LANG_RE = /\b(indo|indonesia|bokep|mertua|mantu|ngewe|memek|kontol|colmek|ngentot|jilbab|pasutri|mahasiswi|tante|rumahan|pantai|entot|dengerin|mantep|brondong|crot|sepong|sange|tobrut|binal|ukhti|skandal|pinay|tinira|patalikod)\b/i;
 
 const LOCALE_PRIORITY_REGEX = {
   de: /\b(german|deutsch|berlin|munich|hamburg|austrian|swiss|european|czech)\b/i,
@@ -77,6 +80,14 @@ function buildHubMatcher(slug) {
 }
 
 const CURATED_MATCHERS = PRIMARY_GLOBAL_CATEGORIES.map(slug => [slug, buildHubMatcher(slug)]);
+
+function normalizeRating(rawRate) {
+  const num = Number.parseFloat(String(rawRate || '').replace(/[^0-9.]/g, ''));
+  if (!Number.isFinite(num) || num <= 0) return 0;
+  const scaled = num > 5 && num <= 100 ? num / 20 : num;
+  if (scaled < 0.5 || scaled > 5.0) return 0;
+  return Number(scaled.toFixed(1));
+}
 
 function scoreUsEuQuality(title, tags, views, thumb, summary) {
   const combined = `${title} ${(tags || []).join(' ')}`;
@@ -112,16 +123,10 @@ async function main() {
     shards.set(i.toString(16).padStart(2, '0'), {});
   }
 
-  const scoredRows = [];
-  const byTagDraft = new Map();
-  const compoundDraft = new Map();
-  const performerDraft = new Map();
-  const javRows = [];
-  const javPrefixMap = new Map();
-  const uhdRows = [];
-  const localeDraft = Object.fromEntries(Object.keys(LOCALE_PRIORITY_REGEX).map(l => [l, []]));
+  const parsedEntries = [];
   const allCompactCards = new Map();
 
+  // Pass 1: Parse, score, and evaluate base V6 Index Gate
   for (const [id, entry] of Object.entries(enrichedDb.videos || {})) {
     if (!entry || entry.status !== 'enriched' || !entry.model || entry.model === 'mock-enricher') continue;
     const stateRec = stateMap.get(id);
@@ -149,6 +154,7 @@ async function main() {
       : [];
     const views = Number(stateRec?.views || entry.views || 0);
     const duration = Number(stateRec?.duration || entry.duration || 0);
+    const rating = normalizeRating(stateRec?.rate || entry.rate || 0);
     const publishedDay = String(stateRec?.published || entry.generated_at || '').slice(0, 10);
 
     const fullCompact = {
@@ -166,15 +172,8 @@ async function main() {
     };
     if (views > 0) fullCompact.vw = views;
     if (duration > 0) fullCompact.du = duration;
+    if (rating > 0) fullCompact.rt = rating;
 
-    shards.get(getShardKey(id))[id] = fullCompact;
-
-    const cardCompact = { t: title, s: slug, th: thumb, at: publishedDay, tg: tags.slice(0, 4) };
-    if (views > 0) cardCompact.vw = views;
-    if (duration > 0) cardCompact.du = duration;
-    allCompactCards.set(id, cardCompact);
-
-    const qualityScore = scoreUsEuQuality(title, tags, views, thumb, fullCompact.sm);
     const gate = evaluateIndexGate({
       title,
       seo_title: entry.seo_title || '',
@@ -184,75 +183,146 @@ async function main() {
       duration,
       status: 'enriched',
     });
-    const isIdx = gate.indexable;
-    fullCompact.ix = isIdx ? 1 : 0;
 
     const javCode = gate.javCode || extractJavCode(title) || extractJavCode(entry.seo_title || '');
     const isIndo = INDO_LANG_RE.test(`${title} ${tags.join(' ')}`);
     const combinedHay = `${title} ${tags.join(' ')} ${stateRec?.keywords || ''} ${entry.seo_title || ''}`;
     const isUhd = gate.is4k || HUB_SYNONYM_REGEX['4k-uhd'].test(combinedHay);
-    scoredRows.push({ id, title, tags, score: qualityScore, views, duration, at: publishedDay, javCode, isIndo, isUhd, indexable: isIdx });
+    const qualityScore = scoreUsEuQuality(title, tags, views, thumb, fullCompact.sm);
+    const normTitleKey = slugify(title, 80, '');
 
-    // Only indexable high-demand Tier-1/EU/JAV videos populate Homepage, Discovery, Category & Compound Hubs
-    if (isIdx) {
-      if (isUhd && !isIndo) {
-        uhdRows.push({ id, score: qualityScore, views, duration });
-      }
-      for (const [loc, re] of Object.entries(LOCALE_PRIORITY_REGEX)) {
-        if (!isIndo && re.test(combinedHay)) {
-          localeDraft[loc].push({ id, score: qualityScore });
-        }
-      }
-      if (javCode) {
-        javRows.push({ id, code: javCode, score: qualityScore, at: publishedDay });
-        const prefix = String(javCode).split('-')[0].toUpperCase();
-        if (prefix && /^[A-Z0-9]{2,6}$/.test(prefix)) {
-          if (!javPrefixMap.has(prefix)) javPrefixMap.set(prefix, []);
-          javPrefixMap.get(prefix).push({ id, code: javCode, score: qualityScore });
-        }
-      }
+    parsedEntries.push({
+      id,
+      title,
+      slug,
+      thumb,
+      tags,
+      views,
+      duration,
+      rating,
+      at: publishedDay,
+      javCode,
+      isIndo,
+      isUhd,
+      combinedHay,
+      score: qualityScore,
+      normTitleKey,
+      has360: thumb.includes('_360') ? 1 : 0,
+      indexable: gate.indexable,
+      dupOf: '',
+      fullCompact,
+    });
+  }
 
-      const tagKeys = new Set();
-      for (const tag of tags) {
-        const tSlug = slugify(tag, 40, '');
-        if (tSlug) tagKeys.add(tSlug);
-      }
-      for (const [hubSlug, matcher] of CURATED_MATCHERS) {
-        if (matcher.test(combinedHay)) tagKeys.add(hubSlug);
-      }
-      if (javCode) tagKeys.add('japanese');
+  // Pass 2: Canonical Deduplication across duplicate title & duplicate JAV code re-uploads!
+  // Winner priority: views DESC -> has360Thumb DESC -> duration DESC -> score DESC -> id ASC
+  const cmpWinner = (a, b) =>
+    (b.views - a.views) ||
+    (b.has360 - a.has360) ||
+    (b.duration - a.duration) ||
+    (b.score - a.score) ||
+    a.id.localeCompare(b.id);
 
-      for (const key of tagKeys) {
-        if (!byTagDraft.has(key)) byTagDraft.set(key, []);
-        byTagDraft.get(key).push({ id, score: qualityScore, duration, isUhd });
-      }
+  const indexableCandidates = parsedEntries.filter(r => r.indexable).sort(cmpWinner);
+  const seenTitleWinner = new Map();
+  const seenJavWinner = new Map();
+  let dedupedCount = 0;
 
-      for (const cDef of COMPOUND_HUB_DEFS) {
-        if (cDef.match[0].test(combinedHay) && cDef.match[1].test(combinedHay)) {
-          if (!compoundDraft.has(cDef.slug)) compoundDraft.set(cDef.slug, []);
-          compoundDraft.get(cDef.slug).push({ id, score: qualityScore, duration, isUhd });
-        }
-      }
+  for (const row of indexableCandidates) {
+    let winner = null;
+    if (row.javCode && seenJavWinner.has(row.javCode)) {
+      winner = seenJavWinner.get(row.javCode);
+    } else if (row.normTitleKey && seenTitleWinner.has(row.normTitleKey)) {
+      winner = seenTitleWinner.get(row.normTitleKey);
+    }
 
-      const matchedStars = extractPerformersFromVideo(title, tags);
-      for (const star of matchedStars) {
-        if (!performerDraft.has(star.slug)) {
-          performerDraft.set(star.slug, { slug: star.slug, name: star.name, region: star.region, rows: [] });
-        }
-        performerDraft.get(star.slug).rows.push({ id, score: qualityScore, duration, isUhd });
-      }
+    if (winner && winner.id !== row.id) {
+      row.indexable = false;
+      row.dupOf = winner.id;
+      dedupedCount++;
+    } else {
+      if (row.javCode) seenJavWinner.set(row.javCode, row);
+      if (row.normTitleKey) seenTitleWinner.set(row.normTitleKey, row);
     }
   }
 
-  scoredRows.sort((a, b) => Number(b.indexable) - Number(a.indexable) || b.score - a.score || b.at.localeCompare(a.at) || a.id.localeCompare(b.id));
-  const activeRows = scoredRows.slice(0, MAX_ACTIVE_CATALOG);
+  // Pass 3: Populate shards, cards, and clean indexable-only hubs
+  const byTagDraft = new Map();
+  const compoundDraft = new Map();
+  const performerDraft = new Map();
+  const javRows = [];
+  const javPrefixMap = new Map();
+  const uhdRows = [];
+  const localeDraft = Object.fromEntries(Object.keys(LOCALE_PRIORITY_REGEX).map(l => [l, []]));
+
+  for (const row of parsedEntries) {
+    row.fullCompact.ix = row.indexable ? 1 : 0;
+    if (row.dupOf) row.fullCompact.dp = row.dupOf;
+    shards.get(getShardKey(row.id))[row.id] = row.fullCompact;
+
+    const cardCompact = { t: row.title, s: row.slug, th: row.thumb, at: row.at, tg: row.tags.slice(0, 4) };
+    if (row.views > 0) cardCompact.vw = row.views;
+    if (row.duration > 0) cardCompact.du = row.duration;
+    allCompactCards.set(row.id, cardCompact);
+
+    if (!row.indexable) continue;
+
+    if (row.isUhd && !row.isIndo) {
+      uhdRows.push({ id: row.id, score: row.score, views: row.views, duration: row.duration });
+    }
+    for (const [loc, re] of Object.entries(LOCALE_PRIORITY_REGEX)) {
+      if (!row.isIndo && re.test(row.combinedHay)) {
+        localeDraft[loc].push({ id: row.id, score: row.score });
+      }
+    }
+    if (row.javCode) {
+      javRows.push({ id: row.id, code: row.javCode, score: row.score, at: row.at, duration: row.duration, isUhd: row.isUhd });
+      const prefix = String(row.javCode).split('-')[0].toUpperCase();
+      if (prefix && /^[A-Z0-9]{2,6}$/.test(prefix)) {
+        if (!javPrefixMap.has(prefix)) javPrefixMap.set(prefix, []);
+        javPrefixMap.get(prefix).push({ id: row.id, code: row.javCode, score: row.score, duration: row.duration, isUhd: row.isUhd });
+      }
+    }
+
+    const tagKeys = new Set();
+    for (const tag of row.tags) {
+      const tSlug = slugify(tag, 40, '');
+      if (tSlug) tagKeys.add(tSlug);
+    }
+    for (const [hubSlug, matcher] of CURATED_MATCHERS) {
+      if (matcher.test(row.combinedHay)) tagKeys.add(hubSlug);
+    }
+    if (row.javCode) tagKeys.add('japanese');
+
+    for (const key of tagKeys) {
+      if (!byTagDraft.has(key)) byTagDraft.set(key, []);
+      byTagDraft.get(key).push({ id: row.id, score: row.score, duration: row.duration, isUhd: row.isUhd });
+    }
+
+    for (const cDef of COMPOUND_HUB_DEFS) {
+      if (cDef.match[0].test(row.combinedHay) && cDef.match[1].test(row.combinedHay)) {
+        if (!compoundDraft.has(cDef.slug)) compoundDraft.set(cDef.slug, []);
+        compoundDraft.get(cDef.slug).push({ id: row.id, score: row.score, duration: row.duration, isUhd: row.isUhd });
+      }
+    }
+
+    const matchedStars = extractPerformersFromVideo(row.title, row.tags);
+    for (const star of matchedStars) {
+      if (!performerDraft.has(star.slug)) {
+        performerDraft.set(star.slug, { slug: star.slug, name: star.name, region: star.region, rows: [] });
+      }
+      performerDraft.get(star.slug).rows.push({ id: row.id, score: row.score, duration: row.duration, isUhd: row.isUhd });
+    }
+  }
+
+  parsedEntries.sort((a, b) => Number(b.indexable) - Number(a.indexable) || b.score - a.score || b.at.localeCompare(a.at) || a.id.localeCompare(b.id));
+  const activeRows = parsedEntries.slice(0, MAX_ACTIVE_CATALOG);
   const activeIdSet = new Set(activeRows.map(r => r.id));
   const orderedIds = activeRows.map(r => r.id);
   const indexableRows = activeRows.filter(r => r.indexable);
   const indexableIds = indexableRows.map(r => r.id);
 
-  // Prune evicted videos beyond MAX_ACTIVE_CATALOG from shards so 100% of active catalog fits in static dist/
-  if (scoredRows.length > MAX_ACTIVE_CATALOG) {
+  if (parsedEntries.length > MAX_ACTIVE_CATALOG) {
     for (const bucket of shards.values()) {
       for (const vid of Object.keys(bucket)) {
         if (!activeIdSet.has(vid)) delete bucket[vid];
@@ -287,7 +357,7 @@ async function main() {
   }
 
   javRows.sort((a, b) => b.score - a.score || b.at.localeCompare(a.at));
-  const javIds = javRows.slice(0, 240).map(r => r.id);
+  const javIds = javRows.filter(r => activeIdSet.has(r.id)).slice(0, 240).map(r => r.id);
 
   function computeHubStats(list) {
     let durSum = 0;
@@ -310,22 +380,22 @@ async function main() {
   const hubThumbs = {};
   for (const [key, list] of byTagDraft.entries()) {
     const isCurated = CURATED_SET.has(key);
-    if (list.length < 2 && !isCurated) continue;
-    list.sort((a, b) => b.score - a.score);
-    byTag[key] = list.slice(0, isCurated ? 96 : 48).map(x => x.id);
+    const alive = list.filter(x => activeIdSet.has(x.id));
+    if (alive.length < 2 && !isCurated) continue;
+    alive.sort((a, b) => b.score - a.score);
+    byTag[key] = alive.slice(0, isCurated ? 96 : 48).map(x => x.id);
     if (isCurated) {
-      tagCounts[key] = list.length;
-      hubStats[key] = computeHubStats(list);
-      const firstThumb = list.map(x => allCompactCards.get(x.id)?.th).find(Boolean);
+      tagCounts[key] = alive.length;
+      hubStats[key] = computeHubStats(alive);
+      const firstThumb = alive.map(x => allCompactCards.get(x.id)?.th).find(Boolean);
       if (firstThumb) hubThumbs[key] = firstThumb;
     }
   }
 
-  // Activate ONLY data-verified compound long-tail hubs with >= MIN_COMPOUND_VIDEOS alive videos
   const compoundCounts = {};
   const activeCompoundMeta = [];
   for (const cDef of COMPOUND_HUB_DEFS) {
-    const list = compoundDraft.get(cDef.slug) || [];
+    const list = (compoundDraft.get(cDef.slug) || []).filter(x => activeIdSet.has(x.id));
     if (list.length < MIN_COMPOUND_VIDEOS) continue;
     list.sort((a, b) => b.score - a.score);
     byTag[cDef.slug] = list.slice(0, 48).map(x => x.id);
@@ -344,7 +414,7 @@ async function main() {
   }
   activeCompoundMeta.sort((a, b) => b.count - a.count || a.slug.localeCompare(b.slug));
 
-  // Activate ONLY verified performer hubs with >= MIN_PERFORMER_VIDEOS (6) indexable videos
+  // Verified Performer Hubs (>= MIN_PERFORMER_VIDEOS indexable videos)
   const performers = [];
   for (const entry of performerDraft.values()) {
     const aliveList = entry.rows.filter(r => activeIdSet.has(r.id));
@@ -364,15 +434,37 @@ async function main() {
   }
   performers.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 
+  // JAV Studio Code Prefixes & Static Indexable Studio Hubs (>= MIN_JAV_STUDIO_VIDEOS)
   const javPrefixes = [...javPrefixMap.entries()]
     .map(([prefix, rows]) => {
-      rows.sort((a, b) => b.score - a.score);
-      return { prefix, count: rows.length, ids: rows.slice(0, 12).map(r => r.id) };
+      const alive = rows.filter(r => activeIdSet.has(r.id));
+      alive.sort((a, b) => b.score - a.score);
+      return { prefix, count: alive.length, rows: alive };
     })
-    .sort((a, b) => b.count - a.count || a.prefix.localeCompare(b.prefix))
-    .slice(0, 36);
+    .filter(p => p.count > 0)
+    .sort((a, b) => b.count - a.count || a.prefix.localeCompare(b.prefix));
 
-  // Only include card preview objects referenced by hot buckets (keeps index.json bounded forever!)
+  const javStudios = javPrefixes
+    .filter(p => p.count >= MIN_JAV_STUDIO_VIDEOS)
+    .map(p => {
+      const stats = computeHubStats(p.rows);
+      const thumb = p.rows.map(x => allCompactCards.get(x.id)?.th).find(Boolean) || '';
+      return {
+        slug: p.prefix.toLowerCase(),
+        prefix: p.prefix,
+        count: p.count,
+        avgMin: stats[1],
+        thumb,
+        ids: p.rows.slice(0, 48).map(r => r.id),
+      };
+    });
+
+  const javPrefixesCompact = javPrefixes.slice(0, 36).map(p => ({
+    prefix: p.prefix,
+    count: p.count,
+    ids: p.rows.slice(0, 12).map(r => r.id),
+  }));
+
   const referencedIds = new Set([...featured, ...topViewed, ...longest, ...uhdIds, ...javIds]);
   for (const slug of PRIMARY_GLOBAL_CATEGORIES) {
     for (const id of (byTag[slug] || []).slice(0, 36)) referencedIds.add(id);
@@ -386,6 +478,9 @@ async function main() {
   for (const p of performers) {
     for (const id of (p.ids || []).slice(0, 12)) referencedIds.add(id);
   }
+  for (const st of javStudios) {
+    for (const id of (st.ids || []).slice(0, 12)) referencedIds.add(id);
+  }
   const cards = {};
   for (const id of referencedIds) {
     const c = allCompactCards.get(id);
@@ -393,10 +488,11 @@ async function main() {
   }
 
   const indexPayload = {
-    v: 8,
+    v: 9,
     at: new Date().toISOString(),
     n: indexableIds.length,
     totalAlive: orderedIds.length,
+    dedupedCount,
     shardCount: SHARD_COUNT,
     orderedIds,
     indexableIds,
@@ -405,7 +501,8 @@ async function main() {
     longest,
     uhdIds,
     javIds,
-    javPrefixes,
+    javPrefixes: javPrefixesCompact,
+    javStudios,
     performers,
     tagCounts,
     compoundCounts,
@@ -432,6 +529,16 @@ async function main() {
     }, null, 2),
     'utf8'
   );
+  await writeFile(
+    JAV_STUDIOS_OUT_PATH,
+    JSON.stringify({
+      generatedAt: indexPayload.at,
+      minVideos: MIN_JAV_STUDIO_VIDEOS,
+      count: javStudios.length,
+      studios: javStudios.map(({ slug, prefix, count, avgMin }) => ({ slug, prefix, count, avgMin })),
+    }, null, 2),
+    'utf8'
+  );
 
   let maxShardBytes = 0;
   let totalShardBytes = 0;
@@ -448,7 +555,7 @@ async function main() {
   const indexStat = await stat(INDEX_PATH);
   const avgShardKb = (totalShardBytes / SHARD_COUNT / 1024).toFixed(1);
   console.log(
-    `Built V5 sharded runtime: ${orderedIds.length} alive videos (${indexableIds.length} indexable, ${orderedIds.length - indexableIds.length} noindex) across ${SHARD_COUNT} shards (avg ${avgShardKb} KB, max ${(maxShardBytes / 1024).toFixed(1)} KB/shard) | index.json = ${(indexStat.size / 1024).toFixed(1)} KB (${Object.keys(cards).length} hot cards, ${activeCompoundMeta.length} active compound hubs, ${performers.length} performer hubs >= ${MIN_PERFORMER_VIDEOS}, ${javIds.length} JAV across ${javPrefixes.length} studios, ${longest.length} long 20m+).`
+    `Built V6 sharded runtime: ${orderedIds.length} alive videos (${indexableIds.length} canonical indexable, ${dedupedCount} duplicates consolidated, ${orderedIds.length - indexableIds.length} total noindex) across ${SHARD_COUNT} shards (avg ${avgShardKb} KB, max ${(maxShardBytes / 1024).toFixed(1)} KB/shard) | index.json = ${(indexStat.size / 1024).toFixed(1)} KB (${Object.keys(cards).length} hot cards, ${activeCompoundMeta.length} compound hubs, ${performers.length} performers, ${javStudios.length} JAV studio hubs >= ${MIN_JAV_STUDIO_VIDEOS}).`
   );
 }
 

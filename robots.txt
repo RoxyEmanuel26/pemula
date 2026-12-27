@@ -93,6 +93,7 @@ Allow: /
 Allow: /c/
 Allow: /v/
 Allow: /pornstar/
+Allow: /jav/
 Allow: /sitemaps/
 Allow: /sitemap_index.xml
 Allow: /sitemap.xml
@@ -112,6 +113,7 @@ Allow: /
 Allow: /c/
 Allow: /v/
 Allow: /pornstar/
+Allow: /jav/
 Allow: /sitemaps/
 Allow: /sitemap_index.xml
 Allow: /sitemap.xml
@@ -146,6 +148,7 @@ Allow: /
 Allow: /c/
 Allow: /v/
 Allow: /pornstar/
+Allow: /jav/
 Allow: /sitemaps/
 Allow: /sitemap_index.xml
 Allow: /sitemap.xml
@@ -165,6 +168,7 @@ Allow: /
 Allow: /c/
 Allow: /v/
 Allow: /pornstar/
+Allow: /jav/
 Allow: /sitemaps/
 Allow: /sitemap_index.xml
 Allow: /sitemap.xml
@@ -184,6 +188,7 @@ Allow: /
 Allow: /c/
 Allow: /v/
 Allow: /pornstar/
+Allow: /jav/
 Allow: /sitemaps/
 Allow: /sitemap_index.xml
 Allow: /feed.xml
@@ -205,6 +210,7 @@ Allow: /
 Allow: /c/
 Allow: /v/
 Allow: /pornstar/
+Allow: /jav/
 Allow: /llms.txt
 Allow: /sitemap_index.xml
 Disallow: /api/

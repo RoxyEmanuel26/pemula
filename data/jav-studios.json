@@ -1,0 +1,67 @@
+{
+  "generatedAt": "2026-12-27T07:55:39.239Z",
+  "minVideos": 5,
+  "count": 10,
+  "studios": [
+    {
+      "slug": "fc2",
+      "prefix": "FC2",
+      "count": 24,
+      "avgMin": 68
+    },
+    {
+      "slug": "jur",
+      "prefix": "JUR",
+      "count": 20,
+      "avgMin": 133
+    },
+    {
+      "slug": "sone",
+      "prefix": "SONE",
+      "count": 10,
+      "avgMin": 123
+    },
+    {
+      "slug": "snis",
+      "prefix": "SNIS",
+      "count": 9,
+      "avgMin": 159
+    },
+    {
+      "slug": "dldss",
+      "prefix": "DLDSS",
+      "count": 8,
+      "avgMin": 127
+    },
+    {
+      "slug": "atid",
+      "prefix": "ATID",
+      "count": 6,
+      "avgMin": 114
+    },
+    {
+      "slug": "nsps",
+      "prefix": "NSPS",
+      "count": 6,
+      "avgMin": 123
+    },
+    {
+      "slug": "adn",
+      "prefix": "ADN",
+      "count": 5,
+      "avgMin": 117
+    },
+    {
+      "slug": "gvh",
+      "prefix": "GVH",
+      "count": 5,
+      "avgMin": 129
+    },
+    {
+      "slug": "juq",
+      "prefix": "JUQ",
+      "count": 5,
+      "avgMin": 77
+    }
+  ]
+}

@@ -50,7 +50,7 @@ const PAGES = [
   {
     file: 'howto.html',
     url: '/howto',
-    title: 'How to Watch HD Videos Smoothly on Mobile & Desktop | LustHub',
+    title: 'How to Watch HD Videos on Mobile & Desktop | LustHub',
     description: `Quick guide to streaming 1080p & 4K videos, using Theater Mode, saving Favorites without login, and keyboard shortcuts on ${SITE_DOMAIN}.`,
     robots: 'index, follow',
     h1: 'How to Watch & Save Videos on LustHub',
@@ -85,7 +85,7 @@ const PAGES = [
     file: 'dmca.html',
     url: '/dmca',
     title: 'DMCA & Copyright Takedown Policy | LustHub',
-    description: `Read the official DMCA notice and rapid copyright takedown procedure for ${SITE_DOMAIN}.`,
+    description: `Read the official DMCA copyright notice, third-party embed policy, and 24-48 hour takedown procedure for ${SITE_DOMAIN}.`,
     robots: 'index, follow',
     h1: 'DMCA & Copyright Notice',
     sections: [

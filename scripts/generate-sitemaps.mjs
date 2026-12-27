@@ -7,12 +7,14 @@ import {
   BASE_URL,
   EU_LOCALES,
   EU_LOCALIZED_CATEGORIES,
+  PRIMARY_GLOBAL_CATEGORIES,
   CURATED_CATEGORIES,
   US_EU_CATEGORIES,
   decodeMojibake,
   slugify,
   cleanSourceTitle,
   extractJavCode,
+  buildCleanVideoTitle,
   humanizeCopy,
   isSpamVideoTitle,
   normalizeUrl,
@@ -28,6 +30,7 @@ const STATE_PATH = path.join(ROOT, 'data', 'sitemap-state.json');
 const ENRICHED_PATH = path.join(ROOT, 'data', 'enriched-videos.json');
 const COMPOUND_PATH = path.join(ROOT, 'data', 'compound-hubs.json');
 const PERFORMER_PATH = path.join(ROOT, 'data', 'performer-hubs.json');
+const JAV_STUDIOS_PATH = path.join(ROOT, 'data', 'jav-studios.json');
 const FEED_PATH = path.join(ROOT, 'feed.xml');
 const LLMS_PATH = path.join(ROOT, 'llms.txt');
 const OFFLINE = process.argv.includes('--offline');
@@ -313,7 +316,7 @@ function renderXhtmlAlternates(pathSuffix = '') {
     .join('\n');
 }
 
-function buildPagesSitemap(performerHubs = [], performerLastMod = null) {
+function buildPagesSitemap(performerHubs = [], performerLastMod = null, javStudios = [], javLastMod = null, paginatedPaths = [], pagesLastMod = null) {
   const rows = STATIC_PAGES.map(([urlPath, file]) => {
     const lastmod = gitLastModified(file);
     const alternates = urlPath === '/' ? renderXhtmlAlternates('') : null;
@@ -335,6 +338,19 @@ function buildPagesSitemap(performerHubs = [], performerLastMod = null) {
         ['  <url>', `    <loc>${xmlEscape(`${BASE_URL}/pornstar/${p.slug}`)}</loc>`, performerLastMod ? `    <lastmod>${performerLastMod}</lastmod>` : null, '  </url>'].filter(Boolean).join('\n')
       );
     }
+  }
+  if (Array.isArray(javStudios) && javStudios.length > 0) {
+    for (const s of javStudios) {
+      if (!s?.slug) continue;
+      rows.push(
+        ['  <url>', `    <loc>${xmlEscape(`${BASE_URL}/jav/${s.slug}`)}</loc>`, javLastMod ? `    <lastmod>${javLastMod}</lastmod>` : null, '  </url>'].filter(Boolean).join('\n')
+      );
+    }
+  }
+  for (const pPath of paginatedPaths) {
+    rows.push(
+      ['  <url>', `    <loc>${xmlEscape(`${BASE_URL}${pPath}`)}</loc>`, pagesLastMod ? `    <lastmod>${pagesLastMod}</lastmod>` : null, '  </url>'].filter(Boolean).join('\n')
+    );
   }
   return urlset(rows, { xhtml: true });
 }
@@ -384,28 +400,35 @@ function buildEuLocalesSitemap(homeLastMod, catLastMod) {
   return urlset(rows, { xhtml: true });
 }
 
+function normalizeSitemapRating(rawRate) {
+  const num = Number.parseFloat(String(rawRate || '').replace(/[^0-9.]/g, ''));
+  if (!Number.isFinite(num) || num <= 0) return null;
+  const scaled = num > 5 && num <= 100 ? num / 20 : num;
+  if (scaled < 0.5 || scaled > 5.0) return null;
+  return scaled.toFixed(1);
+}
+
 function buildVideoSitemap(videos, enrichedMap) {
   return urlset(videos.map((video) => {
     const e = enrichedMap[video.id];
     const cleanOrig = cleanSourceTitle(e?.title || video.title) || video.title;
-    const javCode = extractJavCode(cleanOrig);
-    let rawTitle = e?.seo_title ? e.seo_title.replace(/\s*\|\s*(LustHub|lusthub\.my\.id)$/i, '').trim() : cleanOrig;
-    rawTitle = humanizeCopy(cleanSourceTitle(rawTitle) || cleanOrig);
-    if (javCode && !rawTitle.toUpperCase().includes(javCode.split('-')[0])) {
-      rawTitle = `${javCode} ${rawTitle}`;
-    }
-    const title = String(rawTitle || cleanOrig).slice(0, 100);
+    const javCode = extractJavCode(cleanOrig) || extractJavCode(e?.seo_title || '');
+    const durVal = Number(video.duration || e?.duration || 0);
+    const title = buildCleanVideoTitle(cleanOrig, 0, javCode, 95, '');
     const desc = humanizeCopy(e?.meta_description || video.description).slice(0, 200);
     const thumb = normalizeUrl(e?.thumbnail && e.thumbnail.includes('_360') ? e.thumbnail : video.thumbnail);
-    const durVal = Number(video.duration || e?.duration || 0);
     const duration = durVal > 0 ? `\n      <video:duration>${Math.floor(durVal)}</video:duration>` : '';
+    const viewsVal = Math.max(Number(video.views || 0), Number(e?.views || 0));
+    const viewCountXml = viewsVal > 0 ? `\n      <video:view_count>${Math.floor(viewsVal)}</video:view_count>` : '';
+    const ratingVal = normalizeSitemapRating(video.rate || e?.rate);
+    const ratingXml = ratingVal ? `\n      <video:rating>${ratingVal}</video:rating>` : '';
     const tagList = Array.isArray(e?.tags)
       ? e.tags.map(t => String(t || '').trim()).filter(t => t && t.length <= 32).slice(0, 5)
       : [];
     const tagsXml = tagList.map(t => `\n      <video:tag>${xmlEscape(t)}</video:tag>`).join('');
     const pubIso = String(video.published || '2026-01-01T00:00:00Z').replace(/\.\d+Z$/, 'Z');
     const canonicalSlug = e?.slug || video.slug;
-    return `  <url>\n    <loc>${xmlEscape(`${BASE_URL}/v/${video.id}-${canonicalSlug}`)}</loc>\n    <lastmod>${pubIso.slice(0, 10)}</lastmod>\n    <video:video>\n      <video:thumbnail_loc>${xmlEscape(thumb)}</video:thumbnail_loc>\n      <video:title>${xmlEscape(title)}</video:title>\n      <video:description>${xmlEscape(desc)}</video:description>\n      <video:player_loc>${xmlEscape(video.player)}</video:player_loc>${duration}\n      <video:publication_date>${pubIso}</video:publication_date>\n      <video:family_friendly>no</video:family_friendly>${tagsXml}\n    </video:video>\n  </url>`;
+    return `  <url>\n    <loc>${xmlEscape(`${BASE_URL}/v/${video.id}-${canonicalSlug}`)}</loc>\n    <lastmod>${pubIso.slice(0, 10)}</lastmod>\n    <video:video>\n      <video:thumbnail_loc>${xmlEscape(thumb)}</video:thumbnail_loc>\n      <video:title>${xmlEscape(title)}</video:title>\n      <video:description>${xmlEscape(desc)}</video:description>\n      <video:player_loc>${xmlEscape(video.player)}</video:player_loc>${duration}${viewCountXml}${ratingXml}\n      <video:publication_date>${pubIso}</video:publication_date>\n      <video:family_friendly>no</video:family_friendly>\n      <video:requires_subscription>no</video:requires_subscription>${tagsXml}\n    </video:video>\n  </url>`;
   }), { video: true });
 }
 
@@ -452,7 +475,7 @@ function buildIndex(entries) {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${rows.join('\n')}\n</sitemapindex>\n`;
 }
 
-async function syncLlmsTxt(videoSitemapFiles, compoundCount = 0) {
+async function syncLlmsTxt(videoSitemapFiles, compoundCount = 0, performerCount = 0, javStudioCount = 0) {
   try {
     const content = await readFile(LLMS_PATH, 'utf8');
     const startMarker = '<!-- AUTO:SITEMAPS:START -->';
@@ -469,13 +492,13 @@ async function syncLlmsTxt(videoSitemapFiles, compoundCount = 0) {
       `- Long-Tail Compound Hub Sitemap (${compoundCount} US/EU/JAV Niches): ${BASE_URL}/sitemap_compound.xml`,
       `- European Localized Sitemap (${euCount} ${euCodeList} Hubs): ${BASE_URL}/sitemap_eu_locales.xml`,
       ...videoSitemapFiles.map((f, idx) => `- Video Sitemap ${String(idx + 1).padStart(3, '0')}: ${BASE_URL}/${f}`),
-      `- Discovery & Static Pages Sitemap (/4k, /trending, /top-rated, /longest, /jav, /categories): ${BASE_URL}/sitemap_pages.xml`,
+      `- Discovery, Performers (${performerCount}), JAV Studios (${javStudioCount}) & Static Pages Sitemap: ${BASE_URL}/sitemap_pages.xml`,
       `- RSS Video Feed: ${BASE_URL}/feed.xml`,
       `- Robots Policy: ${BASE_URL}/robots.txt`,
     ];
 
     const updated = `${content.slice(0, sIdx + startMarker.length)}\n${lines.join('\n')}\n${content.slice(eIdx)}`;
-    return writeIfChanged(LLMS_PATH, updated);
+    return await writeIfChanged(LLMS_PATH, updated);
   } catch {
     return false;
   }
@@ -485,7 +508,16 @@ async function writeIfChanged(file, content) {
   let previous = null;
   try { previous = await readFile(file, 'utf8'); } catch (error) { if (error?.code !== 'ENOENT') throw error; }
   if (previous === content) return false;
-  await writeFile(file, content, 'utf8');
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    try {
+      await writeFile(file, content, 'utf8');
+      return true;
+    } catch (error) {
+      const transient = ['UNKNOWN', 'EBUSY', 'EPERM', 'EACCES'].includes(error?.code);
+      if (!transient || attempt === 4) throw error;
+      await new Promise((r) => setTimeout(r, 150 * (attempt + 1)));
+    }
+  }
   return true;
 }
 
@@ -615,7 +647,10 @@ async function main() {
   let compoundLastMod = todayStr;
   let performerHubs = [];
   let performerLastMod = todayStr;
+  let javStudios = [];
+  let javStudiosLastMod = todayStr;
   let tagCounts = {};
+  let paginatedPaths = [];
   try {
     const rawCompound = JSON.parse(await readFile(COMPOUND_PATH, 'utf8'));
     if (Array.isArray(rawCompound?.hubs)) compoundHubs = rawCompound.hubs;
@@ -625,6 +660,11 @@ async function main() {
     const rawPerformers = JSON.parse(await readFile(PERFORMER_PATH, 'utf8'));
     if (Array.isArray(rawPerformers?.performers)) performerHubs = rawPerformers.performers;
     if (rawPerformers?.generatedAt) performerLastMod = String(rawPerformers.generatedAt).slice(0, 10);
+  } catch {}
+  try {
+    const rawJavStudios = JSON.parse(await readFile(JAV_STUDIOS_PATH, 'utf8'));
+    if (Array.isArray(rawJavStudios?.studios)) javStudios = rawJavStudios.studios;
+    if (rawJavStudios?.generatedAt) javStudiosLastMod = String(rawJavStudios.generatedAt).slice(0, 10);
   } catch {}
   let runtimeIndexableSet = null;
   try {
@@ -636,9 +676,21 @@ async function main() {
     if (Array.isArray(idList) && idList.length > 0) {
       runtimeIndexableSet = new Set(idList);
     }
+    // Mirror exact static Page 2 & Page 3 pagination generated by build-static.mjs
+    const uhdLen = Array.isArray(runtimeIdx?.uhdIds) ? runtimeIdx.uhdIds.length : 0;
+    const uhdPages = uhdLen >= 72 ? 3 : (uhdLen >= 48 ? 2 : 1);
+    for (let p = 2; p <= uhdPages; p++) paginatedPaths.push(`/4k/page/${p}`);
+
+    const top24 = PRIMARY_GLOBAL_CATEGORIES
+      .filter(s => (runtimeIdx?.byTag?.[s]?.length || 0) >= 72)
+      .sort((a, b) => (runtimeIdx?.tagCounts?.[b] || 0) - (runtimeIdx?.tagCounts?.[a] || 0))
+      .slice(0, 24);
+    for (const slug of top24) {
+      paginatedPaths.push(`/c/${slug}/page/2`, `/c/${slug}/page/3`);
+    }
   } catch {}
 
-  const pagesXml = buildPagesSitemap(performerHubs, performerLastMod);
+  const pagesXml = buildPagesSitemap(performerHubs, performerLastMod, javStudios, javStudiosLastMod, paginatedPaths, todayStr);
   if (await writeIfChanged(path.join(SITEMAP_DIR, 'sitemap_pages.xml'), pagesXml)) changed.push('sitemap_pages.xml');
   indexEntries.push({ file: 'sitemap_pages.xml', lastmod: trackSitemapLastmod('sitemap_pages.xml', pagesXml) });
 
@@ -698,7 +750,7 @@ async function main() {
   if (await writeIfChanged(path.join(ROOT, 'sitemap.xml'), indexXml)) changed.push('sitemap.xml');
   if (await writeIfChanged(path.join(ROOT, 'sitemap_index.xml'), indexXml)) changed.push('sitemap_index.xml');
   if (await writeIfChanged(FEED_PATH, buildRssFeed(sitemapVideos, enrichedMap))) changed.push('feed.xml');
-  if (await syncLlmsTxt(videoFiles, compoundHubs.length)) changed.push('llms.txt');
+  if (await syncLlmsTxt(videoFiles, compoundHubs.length, performerHubs.length, javStudios.length)) changed.push('llms.txt');
 
   const newCount = latest.filter((video) => !knownIds.has(video.id)).length;
   const removedCount = state.videos.filter((video) => removedIds.has(video.id)).length;

@@ -54,6 +54,20 @@ for (const name of files) {
       if (block.includes('<video:duration>0</video:duration>')) {
         errors.push(`${name}: ${location} has invalid zero video:duration`);
       }
+      if (!block.includes('<video:requires_subscription>no</video:requires_subscription>')) {
+        errors.push(`${name}: ${location} missing video:requires_subscription`);
+      }
+      const ratingMatch = block.match(/<video:rating>(.*?)<\/video:rating>/);
+      if (ratingMatch) {
+        const rv = Number(ratingMatch[1]);
+        if (!Number.isFinite(rv) || rv < 0 || rv > 5) {
+          errors.push(`${name}: ${location} has out-of-range video:rating (${ratingMatch[1]})`);
+        }
+      }
+      const viewMatch = block.match(/<video:view_count>(.*?)<\/video:view_count>/);
+      if (viewMatch && !/^\d+$/.test(viewMatch[1])) {
+        errors.push(`${name}: ${location} has invalid video:view_count (${viewMatch[1]})`);
+      }
       const pubDate = block.match(/<video:publication_date>(.*?)<\/video:publication_date>/)?.[1];
       if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$/.test(pubDate || '')) {
         errors.push(`${name}: ${location} has non-standard video:publication_date (${pubDate})`);

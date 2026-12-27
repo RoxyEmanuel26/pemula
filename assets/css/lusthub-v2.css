@@ -1869,6 +1869,40 @@ img {
 .lh-ft-brand { margin-bottom: 8px; }
 .lh-ft-tag { font-size: 0.82rem; color: var(--text-muted); max-width: 46ch; }
 .lh-more-wrap { display: flex; justify-content: center; margin-top: 28px; }
+.lh-pagination {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  margin-top: 24px;
+  flex-wrap: wrap;
+}
+.lh-page-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: var(--radius-ctrl);
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  font-weight: 600;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+.lh-page-btn:hover {
+  border-color: var(--accent-border);
+  color: var(--text);
+  background: var(--bg-elev-2);
+}
+.lh-page-btn.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
 .lh-w-head { margin-top: 16px; }
 .lh-w-title { font-size: clamp(1.45rem, 2.5vw, 2.05rem); line-height: 1.14; }
 .lh-w-desc { color: var(--text-secondary); font-size: 0.92rem; line-height: 1.65; max-width: 72ch; }

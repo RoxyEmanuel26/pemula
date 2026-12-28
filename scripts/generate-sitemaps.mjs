@@ -321,7 +321,9 @@ function renderXhtmlAlternates(pathSuffix = '') {
 function buildPagesSitemap(performerHubs = [], performerLastMod = null, javStudios = [], javLastMod = null, paginatedPaths = [], pagesLastMod = null) {
   const rows = STATIC_PAGES.map(([urlPath, file]) => {
     const lastmod = gitLastModified(file);
-    const alternates = urlPath === '/' ? renderXhtmlAlternates('') : null;
+    const alternates = urlPath === '/'
+      ? renderXhtmlAlternates('')
+      : (urlPath === '/4k' ? renderXhtmlAlternates('/c/4k-uhd') : null);
     return [
       '  <url>',
       `    <loc>${xmlEscape(`${BASE_URL}${urlPath}`)}</loc>`,
@@ -360,6 +362,7 @@ function buildPagesSitemap(performerHubs = [], performerLastMod = null, javStudi
 function buildCategoriesSitemap(catLastMod) {
   const rows = [];
   for (const category of EU_LOCALIZED_CATEGORIES) {
+    if (category === '4k-uhd') continue; // Consolidated 301 -> /4k in sitemap_pages.xml (with 9-way hreflang)
     const alternates = renderXhtmlAlternates(`/c/${category}`);
     rows.push(`  <url>\n    <loc>${xmlEscape(`${BASE_URL}/c/${category}`)}</loc>\n    <lastmod>${catLastMod}</lastmod>\n${alternates}\n  </url>`);
   }
@@ -709,7 +712,7 @@ async function main() {
     for (let p = 2; p <= uhdPages; p++) paginatedPaths.push(`/4k/page/${p}`);
 
     const topPaginated = PRIMARY_GLOBAL_CATEGORIES
-      .filter(s => (runtimeIdx?.byTag?.[s]?.length || 0) >= 72)
+      .filter(s => s !== '4k-uhd' && (runtimeIdx?.byTag?.[s]?.length || 0) >= 72)
       .sort((a, b) => (runtimeIdx?.tagCounts?.[b] || 0) - (runtimeIdx?.tagCounts?.[a] || 0))
       .slice(0, 36);
     for (const slug of topPaginated) {
@@ -751,9 +754,24 @@ async function main() {
       status: e.status || 'enriched',
     });
   };
-  const sitemapVideos = enrichedIds.size > 0
+  const sitemapVideos = (enrichedIds.size > 0
     ? videos.filter((v) => enrichedIds.has(v.id) && !isSpamVideoTitle(v.title) && (!runtimeIndexableSet || runtimeIndexableSet.has(v.id)) && passesGate(v))
-    : videos.filter((v) => !isSpamVideoTitle(v.title));
+    : videos.filter((v) => !isSpamVideoTitle(v.title)));
+
+  // V8 Tier-1 Crawl Priority Ordering: put highest-demand, freshest 2026, 4K & JAV winners inside sitemap_videos_001.xml!
+  const crawlPriority = (v) => {
+    const e = enrichedMap[v.id];
+    const vw = Math.max(Number(v.views || 0), Number(e?.views || 0));
+    const pub = String(v.published || '').slice(0, 10);
+    const title = String(e?.title || v.title || '');
+    let s = Math.log10(vw + 1) * 20;
+    if (pub >= '2026-01-01') s += 26;
+    else if (pub >= '2025-01-01') s += 13;
+    if (/\b(4k|2160p|uhd)\b/i.test(title)) s += 18;
+    if (extractJavCode(title)) s += 12;
+    return s;
+  };
+  sitemapVideos.sort((a, b) => (crawlPriority(b) - crawlPriority(a)) || a.id.localeCompare(b.id));
 
   const keep = new Set();
   const videoFiles = [];

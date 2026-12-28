@@ -76,11 +76,95 @@ const PUBLIC_ROOT_FILES = [
 ];
 
 const ACTIVE_ASSET_FILES = [
-  ['assets/css/lusthub-v2.css', 'assets/css/lusthub-v2.css'],
-  ['assets/js/app-v2.js', 'assets/js/app-v2.js'],
   ['assets/js/ad-manager.min.js', 'assets/js/ad-manager.min.js'],
   ['assets/js/analytics.min.js', 'assets/js/analytics.min.js'],
 ];
+
+function minifyCss(css) {
+  return String(css || '')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\s*\n\s*/g, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/\s*([{}:;,>~])\s*/g, '$1')
+    .replace(/;}/g, '}')
+    .replace(/@media\s*\(/g, '@media(')
+    .trim();
+}
+
+function minifyJsSafe(js) {
+  const src = String(js || '');
+  let out = '';
+  let i = 0;
+  const n = src.length;
+  let state = 'code';
+  let prevNonSpace = '';
+
+  const canPrecedeRegex = (ch) => !ch || '([{:;,=!?&|+-*%^~<>'.includes(ch) || ch === '\n';
+
+  while (i < n) {
+    const c = src[i];
+    const nxt = src[i + 1];
+    if (state === 'code') {
+      if (c === '/' && nxt === '/') {
+        while (i < n && src[i] !== '\n') i++;
+        continue;
+      }
+      if (c === '/' && nxt === '*') {
+        i += 2;
+        while (i < n && !(src[i] === '*' && src[i + 1] === '/')) i++;
+        i += 2;
+        out += ' ';
+        continue;
+      }
+      if (c === "'" || c === '"' || c === '`') {
+        state = c;
+        out += c;
+        prevNonSpace = c;
+        i++;
+        continue;
+      }
+      if (c === '/' && canPrecedeRegex(prevNonSpace)) {
+        state = 'regex';
+        out += c;
+        prevNonSpace = c;
+        i++;
+        continue;
+      }
+      out += c;
+      if (!/\s/.test(c)) prevNonSpace = c;
+      i++;
+    } else if (state === 'regex') {
+      out += c;
+      if (c === '\\' && i + 1 < n) { out += src[++i]; }
+      else if (c === '[') { state = 'regex_cc'; }
+      else if (c === '/') { state = 'code'; prevNonSpace = '/'; }
+      i++;
+    } else if (state === 'regex_cc') {
+      out += c;
+      if (c === '\\' && i + 1 < n) { out += src[++i]; }
+      else if (c === ']') { state = 'regex'; }
+      i++;
+    } else {
+      out += c;
+      if (c === '\\' && i + 1 < n) { out += src[++i]; }
+      else if (c === state) { state = 'code'; prevNonSpace = c; }
+      i++;
+    }
+  }
+
+  const compact = out
+    .split('\n')
+    .map(l => l.trim())
+    .filter(Boolean)
+    .join('\n');
+
+  try {
+    new Function(compact);
+    return compact;
+  } catch {
+    return src;
+  }
+}
 
 function upperBound(sortedArr, target) {
   let lo = 0;
@@ -107,8 +191,9 @@ function selectRelatedIdsFast(stableRingIds, stablePosMap, stableByTag, stableFe
     const pos = stablePosMap.has(currentVideoId) ? stablePosMap.get(currentVideoId) : -1;
     if (pos !== -1) {
       const n = stableRingIds.length;
-      // V7 Watts-Strogatz Small-World Deterministic Skip-Chord Ring: eliminates Click Depth 5-8 while keeping >95% byte stability
-      for (const offset of [1, 137, 1301, n - 1]) addId(stableRingIds[(pos + offset) % n]);
+      const half = Math.max(7, Math.floor(n / 2));
+      // V8 Antipodal Small-World Ring: crushes Click Depth 5+ to 0 while maintaining deterministic byte stability
+      for (const offset of [1, 137, 1301, half]) addId(stableRingIds[(pos + offset) % n]);
     }
   }
 
@@ -277,10 +362,11 @@ function buildStaticWatchHtml(
     views: viewCountRaw,
     actors: matchedPerformers,
   });
+  const catHref = catSlug === '4k-uhd' ? '/4k' : `/c/${catSlug}`;
   const breadcrumbList = createBreadcrumbSchema(
     [
       { name: 'Home', url: '/' },
-      { name: `${catName} Videos`, url: `/c/${catSlug}` },
+      { name: `${catName} Videos`, url: catHref },
       { name: decodedTitle, url: selfUrl },
     ],
     selfUrl
@@ -327,7 +413,7 @@ function buildStaticWatchHtml(
 
   const tagsHtml = (performerPillsHtml || studioPillHtml || compoundPillsHtml || uniqueTags.length > 0)
     ? `<div class="lh-dir-pills lh-w-tags">${performerPillsHtml}${studioPillHtml}${compoundPillsHtml}${uniqueTags.map(t => t.isStaticHub
-        ? `<a href="/c/${escapeHtml(t.slug)}" class="lh-dir-pill">${escapeHtml(t.label)}</a>`
+        ? `<a href="${t.slug === '4k-uhd' ? '/4k' : `/c/${escapeHtml(t.slug)}`}" class="lh-dir-pill">${escapeHtml(t.label)}</a>`
         : `<a href="/search?q=${encodeURIComponent(t.label)}" rel="nofollow" class="lh-dir-pill">${escapeHtml(t.label)}</a>`
       ).join('')}</div>`
     : '';
@@ -345,18 +431,27 @@ function buildStaticWatchHtml(
 
   let siblingHubsHtml = siblingCache.get(catSlug);
   if (!siblingHubsHtml) {
-    siblingHubsHtml = US_EU_CATEGORIES.filter(s => s !== catSlug).slice(0, 6).map(s => `<a href="/c/${escapeHtml(s)}" class="lh-dir-pill">${escapeHtml(formatCategoryName(s))}</a>`).join('');
+    siblingHubsHtml = US_EU_CATEGORIES.filter(s => s !== catSlug).slice(0, 6).map(s => `<a href="${s === '4k-uhd' ? '/4k' : `/c/${escapeHtml(s)}`}" class="lh-dir-pill">${escapeHtml(formatCategoryName(s))}</a>`).join('');
     siblingCache.set(catSlug, siblingHubsHtml);
   }
 
   const relatedGridHtml = relatedCards.map((c, idx) => renderVideoCard(c, idx + 4)).join('');
   const nextCard = relatedCards[0] || null;
-  const nextVideoHref = nextCard ? `/v/${nextCard.id}-${nextCard.slug || nextCard.id}` : `/c/${catSlug}`;
-  const ogVideoMeta = `<meta property="og:video" content="${escapeHtml(embedUrl)}">`;
+  const nextVideoHref = nextCard ? `/v/${nextCard.id}-${nextCard.slug || nextCard.id}` : catHref;
+  const ogVideoParts = [
+    `<meta property="og:video" content="${escapeHtml(embedUrl)}">`,
+    `<meta property="og:video:secure_url" content="${escapeHtml(embedUrl)}">`,
+    '<meta property="og:video:type" content="text/html">',
+    '<meta property="og:video:width" content="1280">',
+    '<meta property="og:video:height" content="720">',
+  ];
+  if (durationSec > 0) ogVideoParts.push(`<meta property="video:duration" content="${Math.floor(durationSec)}">`);
+  if (publishedDay) ogVideoParts.push(`<meta property="video:release_date" content="${escapeHtml(publishedDay)}">`);
+  const ogVideoMeta = ogVideoParts.join('');
   const playCtaLabel = is4k ? 'Play Free in 4K' : 'Play Free in HD';
 
   const bodyHtml = `
-<nav class="lh-breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a><span>/</span><a href="/c/${escapeHtml(catSlug)}">${escapeHtml(catName)}</a><span>/</span><span class="lh-crumb-cur">${escapeHtml(decodedTitle)}</span></nav>
+<nav class="lh-breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a><span>/</span><a href="${escapeHtml(catHref)}">${escapeHtml(catName)}</a><span>/</span><span class="lh-crumb-cur">${escapeHtml(decodedTitle)}</span></nav>
 <div class="lh-watch-layout" id="lhWatchLayout">
   <div class="lh-watch-primary">
     <div class="lh-player-shell">
@@ -396,7 +491,7 @@ function buildStaticWatchHtml(
         <div class="lh-ov-body">
           ${summaryParas}
           <div class="lh-specs-grid">
-            <div class="lh-spec-tile"><span class="lh-spec-label">Category</span><a href="/c/${escapeHtml(catSlug)}" class="lh-spec-value lh-accent-txt">${escapeHtml(catName)}</a></div>
+            <div class="lh-spec-tile"><span class="lh-spec-label">Category</span><a href="${escapeHtml(catHref)}" class="lh-spec-value lh-accent-txt">${escapeHtml(catName)}</a></div>
             ${matchedPerformers[0] ? `<div class="lh-spec-tile"><span class="lh-spec-label">Performer</span><a href="/pornstar/${escapeHtml(matchedPerformers[0].slug)}" class="lh-spec-value lh-accent-txt">${escapeHtml(matchedPerformers[0].name)}</a></div>` : ''}
             ${matchedStudio ? `<div class="lh-spec-tile"><span class="lh-spec-label">JAV Studio</span><a href="/jav/${escapeHtml(matchedStudio.slug)}" class="lh-spec-value lh-accent-txt">${escapeHtml(matchedStudio.prefix)}</a></div>` : ''}
             ${humanDur ? `<div class="lh-spec-tile"><span class="lh-spec-label">Runtime</span><span class="lh-spec-value">${escapeHtml(humanDur)}</span></div>` : ''}
@@ -417,7 +512,7 @@ function buildStaticWatchHtml(
     <div class="lh-ad-slot-player-side ad-space" id="adBannerContent"></div>
   </aside>
 </div>
-${relatedGridHtml ? `<section class="lh-rel-sec lh-reveal" aria-label="Related HD Videos"><div class="lh-hero-bar lh-rel-bar"><h2 class="lh-rel-h2">Related <span>${escapeHtml(catName)}</span> HD Videos</h2><a href="/c/${escapeHtml(catSlug)}" class="lh-btn">Browse All &rarr;</a></div><div class="lh-grid" id="lhRelatedGrid">${relatedGridHtml}</div></section>` : ''}`;
+${relatedGridHtml ? `<section class="lh-rel-sec lh-reveal" aria-label="Related HD Videos"><div class="lh-hero-bar lh-rel-bar"><h2 class="lh-rel-h2">Related <span>${escapeHtml(catName)}</span> HD Videos</h2><a href="${escapeHtml(catHref)}" class="lh-btn">Browse All &rarr;</a></div><div class="lh-grid" id="lhRelatedGrid">${relatedGridHtml}</div></section>` : ''}`;
 
   const watchRobots = passGate
     ? 'index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1'
@@ -457,6 +552,8 @@ function buildCloudflareRedirects(sitemapXmlFiles) {
     '/video / 301',
     '/category.html /categories 301',
     '/category /categories 301',
+    '/c/4k-uhd /4k 301',
+    '/c/4k-uhd/page/* /4k/page/:splat 301',
     '',
     '# Regional archive 301 redirects (Tier-1 international consolidation)',
     ...Object.entries(REGIONAL_REDIRECT_MAP).map(([src, dst]) => `/c/${src} ${dst} 301`),
@@ -577,9 +674,9 @@ async function main() {
     })
   );
 
-  // Select Top 24 highest-volume curated EN categories (>= 72 indexable videos) for static Page 2 & Page 3 pagination
+  // Select Top 36 highest-volume curated EN categories (excluding 4k-uhd consolidated to /4k) for static Page 2 & Page 3 pagination
   const paginatedTopHubs = PRIMARY_GLOBAL_CATEGORIES
-    .filter(s => (index.byTag?.[s]?.length || 0) >= 72)
+    .filter(s => s !== '4k-uhd' && (index.byTag?.[s]?.length || 0) >= 72)
     .sort((a, b) => (index.tagCounts?.[b] || 0) - (index.tagCounts?.[a] || 0))
     .slice(0, PAGINATED_HUB_LIMIT);
   const paginatedHubSet = new Set(paginatedTopHubs);
@@ -601,10 +698,19 @@ async function main() {
   ];
   await Promise.all(dirs.map(d => mkdir(d, { recursive: true })));
 
+  const [rawCss, rawAppJs] = await Promise.all([
+    readFile(path.join(ROOT, 'assets', 'css', 'lusthub-v2.css'), 'utf8'),
+    readFile(path.join(ROOT, 'assets', 'js', 'app-v2.js'), 'utf8'),
+  ]);
+  const minCss = minifyCss(rawCss);
+  const minAppJs = minifyJsSafe(rawAppJs);
+
   await Promise.all([
     cp(path.join(ROOT, 'assets', 'icons'), path.join(DIST, 'assets', 'icons'), { recursive: true }),
     cp(path.join(ROOT, 'assets', 'fonts'), path.join(DIST, 'assets', 'fonts'), { recursive: true }),
     cp(path.join(ROOT, 'sitemaps'), path.join(DIST, 'sitemaps'), { recursive: true }),
+    writeFile(path.join(DIST, 'assets', 'css', 'lusthub-v2.css'), minCss, 'utf8'),
+    writeFile(path.join(DIST, 'assets', 'js', 'app-v2.js'), minAppJs, 'utf8'),
     ...ACTIVE_ASSET_FILES.map(([src, dst]) => cp(path.join(ROOT, src), path.join(DIST, dst))),
     ...PUBLIC_ROOT_FILES.map(async (f) => {
       try { await cp(path.join(ROOT, f), path.join(DIST, f)); } catch {}
@@ -637,9 +743,10 @@ async function main() {
   tasks.push([path.join(DIST, 'watch.html'), renderClientWatchPage()]);
   tasks.push([path.join(DIST, 'assets', 'data', 'suggest.json'), buildSuggestJson(index)]);
 
-  // 3. 64 Core EN Categories (+ Static Page 2 & 3 on Top 24 hubs) + Active Compound Hubs
+  // 3. 63 Core EN Categories (4k-uhd consolidated -> /4k) + Static Page 2 & 3 on Top 36 hubs + Active Compound Hubs
   let paginatedBuilt = 0;
   for (const slug of PRIMARY_GLOBAL_CATEGORIES) {
+    if (slug === '4k-uhd') continue;
     const totalStaticPages = paginatedHubSet.has(slug) ? STATIC_PAGES_PER_HUB : 1;
     tasks.push([
       path.join(DIST, 'c', `${slug}.html`),

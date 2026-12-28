@@ -17,6 +17,8 @@
     { "source": "/video", "destination": "/", "permanent": true },
     { "source": "/category.html", "destination": "/categories", "permanent": true },
     { "source": "/category", "destination": "/categories", "permanent": true },
+    { "source": "/c/4k-uhd", "destination": "/4k", "permanent": true },
+    { "source": "/c/4k-uhd/page/:p", "destination": "/4k/page/:p", "permanent": true },
     { "source": "/c/indonesia", "destination": "/c/asian", "permanent": true },
     { "source": "/c/bokep-indo", "destination": "/c/asian", "permanent": true },
     { "source": "/c/mahasiswi", "destination": "/c/college", "permanent": true },

@@ -148,7 +148,7 @@
       const activeLang = (menu.getAttribute('data-lang') || 'en').toLowerCase();
       const hp = menu.getAttribute('data-hp') || '';
       menu.innerHTML = LANG_ITEMS.map(([code, name, short]) => {
-        const href = code === 'en' ? (hp || '/') : `/${code}${hp}`;
+        const href = code === 'en' ? (hp === '/c/4k-uhd' ? '/4k' : (hp || '/')) : `/${code}${hp}`;
         const active = code === activeLang;
         return `<a href="${escapeHtml(href)}" hreflang="${code}" class="lh-lang-option${active ? ' is-active' : ''}"${active ? ' aria-current="page"' : ''}><span>${escapeHtml(name)}</span><span class="lh-lang-code">${short}</span></a>`;
       }).join('');
@@ -188,7 +188,7 @@
     if (!s) return null;
     if (sharedSuggestData && Array.isArray(sharedSuggestData.h)) {
       const match = sharedSuggestData.h.find(h => h[0] === s);
-      if (match) return `${LOCALE_PREFIX && !match[3] ? LOCALE_PREFIX : ''}/c/${match[0]}`;
+      if (match) return (!LOCALE_PREFIX && match[0] === '4k-uhd') ? '/4k' : `${LOCALE_PREFIX && !match[3] ? LOCALE_PREFIX : ''}/c/${match[0]}`;
     }
     if (sharedSuggestData && Array.isArray(sharedSuggestData.p)) {
       const pMatch = sharedSuggestData.p.find(p => p[0] === s);
@@ -226,7 +226,8 @@
       }
       for (const h of (sharedSuggestData.h || [])) {
         if (h[0].includes(q) || h[1].toLowerCase().includes(q)) {
-          hubs.push({ title: h[1], href: `${LOCALE_PREFIX && !h[3] ? LOCALE_PREFIX : ''}/c/${h[0]}`, badge: String(h[2] || 'HUB') });
+          const hubHref = (!LOCALE_PREFIX && h[0] === '4k-uhd') ? '/4k' : `${LOCALE_PREFIX && !h[3] ? LOCALE_PREFIX : ''}/c/${h[0]}`;
+          hubs.push({ title: h[1], href: hubHref, badge: String(h[2] || 'HUB') });
           if (hubs.length >= 7) break;
         }
       }

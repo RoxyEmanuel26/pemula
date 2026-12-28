@@ -296,24 +296,42 @@ async function main() {
     }
     if (row.javCode) tagKeys.add('japanese');
 
+    const matchedStars = extractPerformersFromVideo(row.title, row.tags);
+    const matchedStarMeta = matchedStars.map(s => [s.slug, s.name]);
+    const matchedCompSlugs = [];
+    const javPref = row.javCode ? String(row.javCode).split('-')[0].toUpperCase() : '';
+    const rowMeta = {
+      id: row.id,
+      score: row.score,
+      duration: row.duration,
+      views: row.views,
+      at: row.at,
+      isUhd: row.isUhd,
+      tags: row.tags,
+      stars: matchedStarMeta,
+      javPref,
+    };
+
     for (const key of tagKeys) {
       if (!byTagDraft.has(key)) byTagDraft.set(key, []);
-      byTagDraft.get(key).push({ id: row.id, score: row.score, duration: row.duration, isUhd: row.isUhd });
+      byTagDraft.get(key).push(rowMeta);
     }
 
     for (const cDef of COMPOUND_HUB_DEFS) {
       if (cDef.match[0].test(row.combinedHay) && cDef.match[1].test(row.combinedHay)) {
         if (!compoundDraft.has(cDef.slug)) compoundDraft.set(cDef.slug, []);
-        compoundDraft.get(cDef.slug).push({ id: row.id, score: row.score, duration: row.duration, isUhd: row.isUhd });
+        compoundDraft.get(cDef.slug).push(rowMeta);
+        matchedCompSlugs.push(cDef.slug);
       }
     }
 
-    const matchedStars = extractPerformersFromVideo(row.title, row.tags);
     for (const star of matchedStars) {
       if (!performerDraft.has(star.slug)) {
-        performerDraft.set(star.slug, { slug: star.slug, name: star.name, region: star.region, rows: [] });
+        performerDraft.set(star.slug, { slug: star.slug, name: star.name, region: star.region, rows: [], compCounts: new Map() });
       }
-      performerDraft.get(star.slug).rows.push({ id: row.id, score: row.score, duration: row.duration, isUhd: row.isUhd });
+      const pEntry = performerDraft.get(star.slug);
+      pEntry.rows.push(rowMeta);
+      for (const cs of matchedCompSlugs) pEntry.compCounts.set(cs, (pEntry.compCounts.get(cs) || 0) + 1);
     }
   }
 
@@ -383,9 +401,77 @@ async function main() {
     return [list.length, avgMin, longCnt, uhdCnt];
   }
 
+  // Pre-compute active performer slugs & active JAV studio prefixes before building hubInsights
+  const activePerformerSlugSet = new Set();
+  for (const entry of performerDraft.values()) {
+    const aliveCnt = entry.rows.filter(r => activeIdSet.has(r.id)).length;
+    if (aliveCnt >= MIN_PERFORMER_VIDEOS) activePerformerSlugSet.add(entry.slug);
+  }
+  const activeJavPrefixSet = new Set();
+  for (const [prefix, rows] of javPrefixMap.entries()) {
+    if (rows.filter(r => activeIdSet.has(r.id)).length >= MIN_JAV_STUDIO_VIDEOS) activeJavPrefixSet.add(prefix);
+  }
+
+  function computeHubInsights(slug, list, excludeSlugs = []) {
+    const excl = new Set([slug, ...excludeSlugs, 'hd', '4k', '1080p', 'full', 'free', 'porn', 'sex', 'video', 'videos', 'xxx']);
+    const starMap = new Map();
+    const tagMap = new Map();
+    const studioMap = new Map();
+    let maxDur = 0;
+    let totalViews = 0;
+    let newestYm = '';
+    const isJavHub = slug === 'japanese' || slug.includes('jav') || slug.startsWith('japanese-') || slug === '4k-japanese';
+
+    for (const item of list) {
+      const d = Number(item.duration || 0);
+      if (d > maxDur) maxDur = d;
+      totalViews += Number(item.views || 0);
+      const ym = String(item.at || '').slice(0, 7);
+      if (ym && ym > newestYm) newestYm = ym;
+      for (const [ps, pn] of (item.stars || [])) {
+        if (!activePerformerSlugSet.has(ps)) continue;
+        const cur = starMap.get(ps) || { slug: ps, name: pn, count: 0 };
+        cur.count++;
+        starMap.set(ps, cur);
+      }
+      for (const tg of (item.tags || [])) {
+        const ts = slugify(tg, 32, '');
+        if (!ts || excl.has(ts) || ts.length < 3) continue;
+        tagMap.set(ts, (tagMap.get(ts) || 0) + 1);
+      }
+      if (isJavHub && item.javPref && activeJavPrefixSet.has(item.javPref)) {
+        studioMap.set(item.javPref, (studioMap.get(item.javPref) || 0) + 1);
+      }
+    }
+
+    const stars = [...starMap.values()]
+      .filter(s => s.count >= 2)
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+      .slice(0, 6)
+      .map(s => [s.slug, s.name, s.count]);
+    const coTags = [...tagMap.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .slice(0, 4)
+      .map(([t]) => t);
+    const studios = [...studioMap.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .slice(0, 8)
+      .map(([p, c]) => [p.toLowerCase(), p, c]);
+
+    return {
+      s: stars,
+      t: coTags,
+      j: studios,
+      m: maxDur > 0 ? Math.max(1, Math.round(maxDur / 60)) : 0,
+      v: totalViews,
+      n: newestYm,
+    };
+  }
+
   const byTag = {};
   const tagCounts = {};
   const hubStats = {};
+  const hubInsights = {};
   const hubThumbs = {};
   for (const [key, list] of byTagDraft.entries()) {
     const isCurated = CURATED_SET.has(key);
@@ -396,6 +482,7 @@ async function main() {
     if (isCurated) {
       tagCounts[key] = alive.length;
       hubStats[key] = computeHubStats(alive);
+      hubInsights[key] = computeHubInsights(key, alive);
       const firstThumb = alive.map(x => allCompactCards.get(x.id)?.th).find(Boolean);
       if (firstThumb) hubThumbs[key] = firstThumb;
     }
@@ -403,6 +490,7 @@ async function main() {
 
   const compoundCounts = {};
   const activeCompoundMeta = [];
+  const activeCompoundMap = new Map();
   for (const cDef of COMPOUND_HUB_DEFS) {
     const list = (compoundDraft.get(cDef.slug) || []).filter(x => activeIdSet.has(x.id));
     if (list.length < MIN_COMPOUND_VIDEOS) continue;
@@ -410,16 +498,19 @@ async function main() {
     byTag[cDef.slug] = list.slice(0, 48).map(x => x.id);
     compoundCounts[cDef.slug] = list.length;
     hubStats[cDef.slug] = computeHubStats(list);
+    hubInsights[cDef.slug] = computeHubInsights(cDef.slug, list, cDef.parents || []);
     const thumb = list.map(x => allCompactCards.get(x.id)?.th).find(Boolean) || '';
     if (thumb) hubThumbs[cDef.slug] = thumb;
-    activeCompoundMeta.push({
+    const metaObj = {
       slug: cDef.slug,
       name: cDef.name,
       group: cDef.group,
       parents: cDef.parents,
       count: list.length,
       thumb,
-    });
+    };
+    activeCompoundMeta.push(metaObj);
+    activeCompoundMap.set(cDef.slug, metaObj);
   }
   activeCompoundMeta.sort((a, b) => b.count - a.count || a.slug.localeCompare(b.slug));
 
@@ -431,6 +522,11 @@ async function main() {
     aliveList.sort((a, b) => b.score - a.score);
     const stats = computeHubStats(aliveList);
     const thumb = aliveList.map(x => allCompactCards.get(x.id)?.th).find(Boolean) || '';
+    const topCompounds = [...entry.compCounts.entries()]
+      .filter(([cs]) => activeCompoundMap.has(cs))
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .slice(0, 6)
+      .map(([cs, c]) => [cs, activeCompoundMap.get(cs).name, c]);
     performers.push({
       slug: entry.slug,
       name: entry.name,
@@ -438,6 +534,7 @@ async function main() {
       count: aliveList.length,
       avgMin: stats[1],
       thumb,
+      compounds: topCompounds,
       ids: aliveList.slice(0, 48).map(x => x.id),
     });
   }
@@ -517,6 +614,7 @@ async function main() {
     tagCounts,
     compoundCounts,
     hubStats,
+    hubInsights,
     localePools,
     hubThumbs,
     byTag,

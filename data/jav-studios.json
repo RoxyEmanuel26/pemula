@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-27T08:45:19.859Z",
+  "generatedAt": "2026-12-28T14:22:42.869Z",
   "minVideos": 4,
   "count": 18,
   "studios": [
@@ -36,14 +36,20 @@
     {
       "slug": "adn",
       "prefix": "ADN",
-      "count": 7,
-      "avgMin": 114
+      "count": 8,
+      "avgMin": 105
     },
     {
       "slug": "atid",
       "prefix": "ATID",
       "count": 6,
       "avgMin": 114
+    },
+    {
+      "slug": "gvh",
+      "prefix": "GVH",
+      "count": 6,
+      "avgMin": 128
     },
     {
       "slug": "juq",
@@ -62,12 +68,6 @@
       "prefix": "SSIS",
       "count": 6,
       "avgMin": 117
-    },
-    {
-      "slug": "gvh",
-      "prefix": "GVH",
-      "count": 5,
-      "avgMin": 129
     },
     {
       "slug": "cjod",

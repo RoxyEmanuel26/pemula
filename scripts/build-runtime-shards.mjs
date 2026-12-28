@@ -156,6 +156,7 @@ async function main() {
     const duration = Number(stateRec?.duration || entry.duration || 0);
     const rating = normalizeRating(stateRec?.rate || entry.rate || 0);
     const publishedDay = String(stateRec?.published || entry.generated_at || '').slice(0, 10);
+    const enrichedDay = String(entry.generated_at || '').slice(0, 10);
 
     const fullCompact = {
       id,
@@ -201,6 +202,7 @@ async function main() {
       duration,
       rating,
       at: publishedDay,
+      addedAt: enrichedDay,
       javCode,
       isIndo,
       isUhd,
@@ -335,6 +337,13 @@ async function main() {
     .slice(0, 160)
     .map(r => r.id);
 
+  // Fresh-first newest releases & recent catalog additions for Homepage Latest default
+  const latest = [...indexableRows]
+    .filter(r => !r.isIndo && !/[^\x00-\x7F]/.test(r.title) && r.title.length >= 16 && r.thumb)
+    .sort((a, b) => (b.at || '').localeCompare(a.at || '') || (b.addedAt || '').localeCompare(a.addedAt || '') || b.score - a.score)
+    .slice(0, 160)
+    .map(r => r.id);
+
   const topViewed = [...indexableRows]
     .filter(r => !r.isIndo && r.views > 0 && !/[^\x00-\x7F]/.test(r.title))
     .sort((a, b) => b.views - a.views || b.score - a.score)
@@ -465,7 +474,7 @@ async function main() {
     ids: p.rows.slice(0, 12).map(r => r.id),
   }));
 
-  const referencedIds = new Set([...featured, ...topViewed, ...longest, ...uhdIds, ...javIds]);
+  const referencedIds = new Set([...latest, ...featured, ...topViewed, ...longest, ...uhdIds, ...javIds]);
   for (const slug of PRIMARY_GLOBAL_CATEGORIES) {
     for (const id of (byTag[slug] || []).slice(0, 36)) referencedIds.add(id);
   }
@@ -496,6 +505,7 @@ async function main() {
     shardCount: SHARD_COUNT,
     orderedIds,
     indexableIds,
+    latest,
     featured,
     topViewed,
     longest,

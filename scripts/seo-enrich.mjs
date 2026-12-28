@@ -23,6 +23,7 @@ import {
   isSpamVideoTitle,
   slugify,
 } from '../lib/schema.js';
+import { isNonEnglishTier3 } from '../lib/index-gate.js';
 
 const ROOT = process.cwd();
 const STATE_PATH = path.join(ROOT, 'data', 'sitemap-state.json');
@@ -520,9 +521,9 @@ async function main() {
   const deficitMatchers = buildDeficitHubMatchers(db.videos);
   console.log(`US/EU hubs under 24 AI videos receiving priority boost: ${deficitMatchers.length} (${deficitMatchers.map(([s]) => s).slice(0, 12).join(', ')})`);
 
-  const queue = [...sitemapState.videos]
+  const eligible = [...sitemapState.videos]
     .filter(v => {
-      if (isSpamVideoTitle(v.title)) return false;
+      if (isSpamVideoTitle(v.title) || isNonEnglishTier3(`${v.title || ''} ${v.keywords || ''}`)) return false;
       const existing = db.videos[v.id];
       if (!existing) return true;
       if (existing.status === 'pending' || existing.model === 'mock-enricher') return true;
@@ -531,13 +532,34 @@ async function main() {
         return true;
       }
       return false;
+    });
+
+  // Reserve 35% of every run for the freshest indexable US/EU uploads (last 30 days, views >= 5000 or 4K/JAV) so new releases enter sitemaps & Home SSR immediately!
+  const freshCutoffIso = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
+  const freshCap = Math.max(6, Math.floor(RUN_LIMIT * 0.35));
+  const freshQueue = eligible
+    .filter(v => {
+      const pub = String(v.published || v.added || '').slice(0, 10);
+      const dur = Number(v.duration || v.length_sec || 0);
+      const vw = Number(v.views || 0);
+      const is4kOrJav = /\b(4k|2160p|uhd)\b/i.test(`${v.title || ''} ${v.keywords || ''}`) || Boolean(extractJavCode(v.title || ''));
+      return pub >= freshCutoffIso && (vw >= 5000 || is4kOrJav) && dur >= 180 && (v.title || '').length >= 16 && !/[^\x00-\x7F]/.test(v.title || '');
     })
+    .sort((a, b) => (b.published || b.added || '').localeCompare(a.published || a.added || '') || (Number(b.views || 0) - Number(a.views || 0)))
+    .slice(0, freshCap);
+  const freshIds = new Set(freshQueue.map(v => v.id));
+
+  const topQueue = eligible
+    .filter(v => !freshIds.has(v.id))
     .sort((a, b) => {
       const diff = scoreVideoPriority(b, deficitMatchers) - scoreVideoPriority(a, deficitMatchers);
       if (Math.abs(diff) > 0.01) return diff;
       return (b.published || b.added || '').localeCompare(a.published || a.added || '');
     })
-    .slice(0, RUN_LIMIT);
+    .slice(0, Math.max(0, RUN_LIMIT - freshQueue.length));
+
+  const queue = [...freshQueue, ...topQueue];
+  console.log(`Queue composition: ${freshQueue.length} fresh <=14d uploads + ${topQueue.length} high-demand Tier-1 videos.`);
 
   console.log(`Queue size: ${queue.length} high-priority non-spam videos ready to enrich.`);
   if (queue.length === 0) {

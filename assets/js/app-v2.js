@@ -410,16 +410,79 @@
     else if (cards.length > 0) targetGrid.appendChild(nativeWrap);
   }
 
+  const LIVE_BLOCK_RE = /\b(info\s+in\s+bio|link\s+in\s+bio|telegram|t\.me\/|wa\.me\/|whatsapp|callboy|contact\s+me\s+for\s+sex|bokep|ngentot|ngentod|memek|kontol|colmek|cantik|ojol|janda|bhabhi|chudai|deshi|pinay|kantutan|dit\s+nhau|sub\s+thai|underage|child|loli|shota|preteen|minor|school\s?girls?|smp|bocil)\b|https?:\/\//i;
+  const LIVE_BOT_UA_RE = /bot|crawl|spider|slurp|lighthouse|pagespeed|google|bing|yandex|duckduck|applebot|headless/i;
+  const LOCALE_LIVE_QUERY = { de: 'german', fr: 'french', es: 'spanish', it: 'italian', nl: 'european', pt: 'latina', pl: 'czech' };
+
+  function isCleanLiveVideo(v) {
+    if (!v || !v.id) return false;
+    const title = String(v.title || '').trim();
+    if (title.length < 14 || LIVE_BLOCK_RE.test(title)) return false;
+    if (/(?:^|\s)[A-Za-z]\s+[A-Za-z]\s+[A-Za-z]\s+[A-Za-z]\s+[A-Za-z](?:\s|$)/.test(title)) return false;
+    if (/[\u0600-\u06FF\u0900-\u097F\u0E00-\u0E7F\u4E00-\u9FFF\u3040-\u30FF\uAC00-\uD7AF]/.test(title)) return false;
+    const durSec = Number(v.length_sec || 0);
+    if (durSec > 0 && durSec < 120) return false;
+    const thumb = v.default_thumb?.src || v.thumbs?.[0]?.src || '';
+    if (!thumb) return false;
+    return true;
+  }
+
+  function mapLiveVideo(v) {
+    return {
+      id: v.id,
+      title: String(v.title || 'Untitled').replace(/\s+/g, ' ').trim(),
+      href: buildClientWatchHref(v.id, v.title),
+      thumb: v.default_thumb?.src || v.thumbs?.[0]?.src || '',
+      duration: v.length_min || '',
+      views: formatCompactViews(v.views),
+      date: (v.added || '').slice(0, 10),
+      nofollow: true,
+    };
+  }
+
+  function updateSpotlightFromLive(spotlightEl, items) {
+    if (!spotlightEl || !Array.isArray(items) || items.length < 5) return;
+    const viewsWord = spotlightEl.getAttribute('data-views-word') || 'views';
+    const hero = items[0];
+    const side = items.slice(1, 5);
+    const heroLink = spotlightEl.querySelector('.lh-spot-hero');
+    const railEl = spotlightEl.querySelector('.lh-spot-rail');
+    if (railEl) {
+      railEl.innerHTML = side.map(c =>
+        `<a href="${escapeHtml(c.href)}" rel="nofollow" class="lh-spot-item"><div class="lh-spot-thumb"><img src="${escapeHtml(c.thumb)}" alt="${escapeHtml(c.title)}" loading="lazy" decoding="async" width="240" height="135">${c.duration ? `<span class="lh-badge-dur lh-u-dur">${escapeHtml(c.duration)}</span>` : ''}</div><div class="lh-spot-meta"><span class="lh-spot-title">${escapeHtml(c.title)}</span>${c.views ? `<span class="lh-spot-views lh-views">${escapeHtml(c.views)} ${escapeHtml(viewsWord)}</span>` : ''}</div></a>`
+      ).join('');
+    }
+    if (heroLink && hero.thumb) {
+      const pre = new Image();
+      pre.onload = () => {
+        heroLink.href = hero.href;
+        heroLink.setAttribute('rel', 'nofollow');
+        const img = heroLink.querySelector('.lh-spot-hero-media img');
+        if (img) { img.src = hero.thumb; img.alt = hero.title; }
+        const durEl = heroLink.querySelector('.lh-spot-dur');
+        if (durEl && hero.duration) durEl.textContent = hero.duration;
+        const titleEl = heroLink.querySelector('.lh-spot-hero-title');
+        if (titleEl) titleEl.textContent = hero.title;
+        const subEl = heroLink.querySelector('.lh-spot-hero-sub');
+        if (subEl) subEl.innerHTML = `${escapeHtml(hero.views || 'New')} ${hero.views ? escapeHtml(viewsWord) : ''} &bull; Play Free in HD`;
+      };
+      pre.src = hero.thumb;
+    }
+  }
+
   function initHomeFilters() {
     const grid = document.getElementById('lhHomeGrid');
     const filterBar = document.getElementById('lhHomeFilters');
     const loadMoreBtn = document.getElementById('lhLoadMoreBtn');
+    const spotlightEl = document.getElementById('lhSpotlight');
     if (!grid) return;
 
+    const homeLang = (grid.getAttribute('data-home-lang') || 'en').toLowerCase();
+    const defaultQuery = LOCALE_LIVE_QUERY[homeLang] || 'all';
     const nativeWrap = grid.querySelector('.lh-native-wrap');
-    const initialCardsHtml = [...grid.querySelectorAll('.lh-card')].map(el => el.outerHTML).join('');
-    let activeQuery = 'all';
-    let activeOrder = 'top-weekly';
+    let latestCardsHtml = [...grid.querySelectorAll('.lh-card')].map(el => el.outerHTML).join('');
+    let activeQuery = defaultQuery;
+    let activeOrder = 'latest';
     let currentPage = 1;
 
     async function fetchLiveVideos(query, order, page, append) {
@@ -428,20 +491,11 @@
         grid.innerHTML = Array.from({ length: 12 }, () => '<div class="lh-skeleton-card"></div>').join('');
       }
       try {
-        const url = `https://www.eporner.com/api/v2/video/search/?query=${encodeURIComponent(query)}&per_page=24&page=${page}&order=${encodeURIComponent(order)}&thumbsize=big&gay=0&lq=1&format=json`;
+        const url = `https://www.eporner.com/api/v2/video/search/?query=${encodeURIComponent(query)}&per_page=36&page=${page}&order=${encodeURIComponent(order)}&thumbsize=big&gay=0&lq=1&format=json`;
         const res = await fetch(url);
         if (!res.ok) throw new Error(res.status);
         const data = await res.json();
-        const items = (data.videos || []).map(v => ({
-          id: v.id,
-          title: v.title || 'Untitled',
-          href: buildClientWatchHref(v.id, v.title),
-          thumb: v.default_thumb?.src || v.thumbs?.[0]?.src || '',
-          duration: v.length_min || '',
-          views: formatCompactViews(v.views),
-          date: (v.added || '').slice(0, 10),
-          nofollow: true,
-        }));
+        const items = (data.videos || []).filter(isCleanLiveVideo).slice(0, 24).map(mapLiveVideo);
         const html = items.map(renderCardHtml).join('');
         if (append) grid.insertAdjacentHTML('beforeend', html);
         else {
@@ -451,9 +505,61 @@
         syncSavedUI();
       } catch {
         if (!append) {
-          grid.innerHTML = initialCardsHtml;
+          grid.innerHTML = latestCardsHtml;
           reinsertNativeBanner(grid, nativeWrap);
         }
+      }
+    }
+
+    // Live Daily Auto-Freshness for human visitors (0 Vercel usage, 0 CLS, skipped for search crawlers!)
+    if (!LIVE_BOT_UA_RE.test(navigator.userAgent || '')) {
+      const todayKey = new Date().toISOString().slice(0, 10);
+      const cacheKey = `lh_daily_home_v1:${todayKey}:${homeLang}`;
+      const applyDailyItems = (items) => {
+        if (!Array.isArray(items) || items.length < 12) return;
+        const spotItems = items.slice(0, 5);
+        const gridItems = items.slice(5, 29);
+        updateSpotlightFromLive(spotlightEl, spotItems);
+        const freshHtml = gridItems.map(renderCardHtml).join('');
+        latestCardsHtml = freshHtml;
+        if (activeOrder === 'latest' && currentPage === 1) {
+          if (nativeWrap && nativeWrap.parentNode === grid) nativeWrap.remove();
+          grid.innerHTML = freshHtml;
+          reinsertNativeBanner(grid, nativeWrap);
+          syncSavedUI();
+        }
+      };
+
+      let cached = null;
+      try {
+        const raw = JSON.parse(sessionStorage.getItem(cacheKey) || 'null');
+        if (raw && (Date.now() - raw.ts) < 2700000 && Array.isArray(raw.items) && raw.items.length >= 12) {
+          cached = raw.items;
+        }
+      } catch {}
+
+      if (cached) {
+        applyDailyItems(cached);
+      } else {
+        const liveUrl = `https://www.eporner.com/api/v2/video/search/?query=${encodeURIComponent(defaultQuery)}&per_page=48&page=1&order=latest&thumbsize=big&gay=0&lq=1&format=json`;
+        fetch(liveUrl)
+          .then(r => (r.ok ? r.json() : null))
+          .then(data => {
+            if (!data || !Array.isArray(data.videos)) return;
+            const seenIds = new Set();
+            const clean = [];
+            for (const v of data.videos) {
+              if (!isCleanLiveVideo(v) || seenIds.has(v.id)) continue;
+              seenIds.add(v.id);
+              clean.push(mapLiveVideo(v));
+              if (clean.length >= 29) break;
+            }
+            if (clean.length >= 12) {
+              try { sessionStorage.setItem(cacheKey, JSON.stringify({ ts: Date.now(), items: clean })); } catch {}
+              applyDailyItems(clean);
+            }
+          })
+          .catch(() => {});
       }
     }
 
@@ -464,13 +570,13 @@
         filterBar.querySelectorAll('.lh-filter-btn').forEach(b => b.classList.remove('is-active'));
         btn.classList.add('is-active');
         const q = btn.getAttribute('data-filter-query') || 'all';
-        const ord = btn.getAttribute('data-filter-order') || 'top-weekly';
-        activeQuery = q;
+        const ord = btn.getAttribute('data-filter-order') || 'latest';
+        activeQuery = q === 'all' && ord === 'latest' ? defaultQuery : q;
         activeOrder = ord;
         currentPage = 1;
         if (btn.getAttribute('data-ssr-default') === '1') {
           if (nativeWrap && nativeWrap.parentNode === grid) nativeWrap.remove();
-          grid.innerHTML = initialCardsHtml;
+          grid.innerHTML = latestCardsHtml;
           reinsertNativeBanner(grid, nativeWrap);
           syncSavedUI();
           return;

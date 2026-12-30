@@ -23,6 +23,10 @@ import { evaluateIndexGate, isNonEnglishTier3 } from '../lib/index-gate.js';
 import { extractPerformersFromVideo, MIN_PERFORMER_VIDEOS } from '../lib/performer-extract.js';
 
 export const MIN_JAV_STUDIO_VIDEOS = 4;
+export const MIN_HIGH_DEMAND_PERFORMER_VIDEOS = 4;
+export const MIN_HIGH_DEMAND_PERFORMER_VIEWS = 250000;
+export const MIN_HIGH_DEMAND_JAV_VIDEOS = 3;
+export const MIN_HIGH_DEMAND_JAV_VIEWS = 400000;
 
 const CURATED_SET = new Set(PRIMARY_GLOBAL_CATEGORIES);
 const MAX_ACTIVE_CATALOG = Math.min(Math.max(parseInt(process.env.MAX_CATALOG_VIDEOS || '10000', 10) || 10000, 1000), 14000);
@@ -278,11 +282,11 @@ async function main() {
       }
     }
     if (row.javCode) {
-      javRows.push({ id: row.id, code: row.javCode, score: row.score, at: row.at, duration: row.duration, isUhd: row.isUhd });
+      javRows.push({ id: row.id, code: row.javCode, score: row.score, at: row.at, duration: row.duration, views: row.views, isUhd: row.isUhd });
       const prefix = String(row.javCode).split('-')[0].toUpperCase();
       if (prefix && /^[A-Z0-9]{2,6}$/.test(prefix)) {
         if (!javPrefixMap.has(prefix)) javPrefixMap.set(prefix, []);
-        javPrefixMap.get(prefix).push({ id: row.id, code: row.javCode, score: row.score, duration: row.duration, isUhd: row.isUhd });
+        javPrefixMap.get(prefix).push({ id: row.id, code: row.javCode, score: row.score, at: row.at, duration: row.duration, views: row.views, isUhd: row.isUhd });
       }
     }
 
@@ -402,14 +406,32 @@ async function main() {
   }
 
   // Pre-compute active performer slugs & active JAV studio prefixes before building hubInsights
+  const qualifiesPerformer = (aliveRows) => {
+    if (aliveRows.length >= MIN_PERFORMER_VIDEOS) return true;
+    if (aliveRows.length >= MIN_HIGH_DEMAND_PERFORMER_VIDEOS) {
+      const viewsSum = aliveRows.reduce((s, r) => s + Number(r.views || 0), 0);
+      return viewsSum >= MIN_HIGH_DEMAND_PERFORMER_VIEWS;
+    }
+    return false;
+  };
+  const qualifiesJavStudio = (aliveRows) => {
+    if (aliveRows.length >= MIN_JAV_STUDIO_VIDEOS) return true;
+    if (aliveRows.length >= MIN_HIGH_DEMAND_JAV_VIDEOS) {
+      const viewsSum = aliveRows.reduce((s, r) => s + Number(r.views || 0), 0);
+      return viewsSum >= MIN_HIGH_DEMAND_JAV_VIEWS;
+    }
+    return false;
+  };
+
   const activePerformerSlugSet = new Set();
   for (const entry of performerDraft.values()) {
-    const aliveCnt = entry.rows.filter(r => activeIdSet.has(r.id)).length;
-    if (aliveCnt >= MIN_PERFORMER_VIDEOS) activePerformerSlugSet.add(entry.slug);
+    const aliveRows = entry.rows.filter(r => activeIdSet.has(r.id));
+    if (qualifiesPerformer(aliveRows)) activePerformerSlugSet.add(entry.slug);
   }
   const activeJavPrefixSet = new Set();
   for (const [prefix, rows] of javPrefixMap.entries()) {
-    if (rows.filter(r => activeIdSet.has(r.id)).length >= MIN_JAV_STUDIO_VIDEOS) activeJavPrefixSet.add(prefix);
+    const aliveRows = rows.filter(r => activeIdSet.has(r.id));
+    if (qualifiesJavStudio(aliveRows)) activeJavPrefixSet.add(prefix);
   }
 
   function computeHubInsights(slug, list, excludeSlugs = []) {
@@ -514,13 +536,16 @@ async function main() {
   }
   activeCompoundMeta.sort((a, b) => b.count - a.count || a.slug.localeCompare(b.slug));
 
-  // Verified Performer Hubs (>= MIN_PERFORMER_VIDEOS indexable videos)
+  // Verified Performer Hubs (>= 5 indexable videos, OR 4 high-demand >= 250K views)
   const performers = [];
   for (const entry of performerDraft.values()) {
     const aliveList = entry.rows.filter(r => activeIdSet.has(r.id));
-    if (aliveList.length < MIN_PERFORMER_VIDEOS) continue;
+    if (!qualifiesPerformer(aliveList)) continue;
     aliveList.sort((a, b) => b.score - a.score);
     const stats = computeHubStats(aliveList);
+    const totalViews = aliveList.reduce((s, r) => s + Number(r.views || 0), 0);
+    const maxMin = Math.max(stats[1], ...aliveList.map(r => Math.round(Number(r.duration || 0) / 60)));
+    const newest = aliveList.map(r => String(r.at || '').slice(0, 10)).filter(Boolean).sort().pop() || '';
     const thumb = aliveList.map(x => allCompactCards.get(x.id)?.th).find(Boolean) || '';
     const topCompounds = [...entry.compCounts.entries()]
       .filter(([cs]) => activeCompoundMap.has(cs))
@@ -533,14 +558,19 @@ async function main() {
       region: entry.region,
       count: aliveList.length,
       avgMin: stats[1],
+      maxMin,
+      longCnt: stats[2],
+      uhdCnt: stats[3],
+      views: totalViews,
+      newest,
       thumb,
       compounds: topCompounds,
       ids: aliveList.slice(0, 48).map(x => x.id),
     });
   }
-  performers.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  performers.sort((a, b) => b.count - a.count || b.views - a.views || a.name.localeCompare(b.name));
 
-  // JAV Studio Code Prefixes & Static Indexable Studio Hubs (>= MIN_JAV_STUDIO_VIDEOS)
+  // JAV Studio Code Prefixes & Static Indexable Studio Hubs (>= 4 videos, OR 3 high-demand >= 400K views)
   const javPrefixes = [...javPrefixMap.entries()]
     .map(([prefix, rows]) => {
       const alive = rows.filter(r => activeIdSet.has(r.id));
@@ -551,15 +581,22 @@ async function main() {
     .sort((a, b) => b.count - a.count || a.prefix.localeCompare(b.prefix));
 
   const javStudios = javPrefixes
-    .filter(p => p.count >= MIN_JAV_STUDIO_VIDEOS)
+    .filter(p => qualifiesJavStudio(p.rows))
     .map(p => {
       const stats = computeHubStats(p.rows);
+      const totalViews = p.rows.reduce((s, r) => s + Number(r.views || 0), 0);
+      const maxMin = Math.max(stats[1], ...p.rows.map(r => Math.round(Number(r.duration || 0) / 60)));
+      const newest = p.rows.map(r => String(r.at || '').slice(0, 10)).filter(Boolean).sort().pop() || '';
       const thumb = p.rows.map(x => allCompactCards.get(x.id)?.th).find(Boolean) || '';
       return {
         slug: p.prefix.toLowerCase(),
         prefix: p.prefix,
         count: p.count,
         avgMin: stats[1],
+        maxMin,
+        longCnt: stats[2],
+        views: totalViews,
+        newest,
         thumb,
         ids: p.rows.slice(0, 48).map(r => r.id),
       };

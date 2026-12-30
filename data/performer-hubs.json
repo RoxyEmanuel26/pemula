@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-28T15:11:52.528Z",
+  "generatedAt": "2026-12-30T17:41:20.115Z",
   "minVideos": 5,
-  "count": 66,
+  "count": 94,
   "performers": [
     {
       "slug": "nagi-hikaru",
@@ -39,6 +39,13 @@
       "avgMin": 81
     },
     {
+      "slug": "nao-jinguji",
+      "name": "Nao Jinguji",
+      "region": "Japanese / JAV",
+      "count": 13,
+      "avgMin": 112
+    },
+    {
       "slug": "angela-white",
       "name": "Angela White",
       "region": "Australian / US",
@@ -51,13 +58,6 @@
       "region": "German / EU",
       "count": 13,
       "avgMin": 91
-    },
-    {
-      "slug": "nao-jinguji",
-      "name": "Nao Jinguji",
-      "region": "Japanese / JAV",
-      "count": 13,
-      "avgMin": 112
     },
     {
       "slug": "mina-kitano",
@@ -74,13 +74,6 @@
       "avgMin": 39
     },
     {
-      "slug": "deborah-wells",
-      "name": "Deborah Wells",
-      "region": "European",
-      "count": 10,
-      "avgMin": 95
-    },
-    {
       "slug": "maria-nagai",
       "name": "Maria Nagai",
       "region": "Japanese / JAV",
@@ -88,11 +81,11 @@
       "avgMin": 86
     },
     {
-      "slug": "angelica-bella",
-      "name": "Angelica Bella",
+      "slug": "deborah-wells",
+      "name": "Deborah Wells",
       "region": "European",
-      "count": 9,
-      "avgMin": 98
+      "count": 10,
+      "avgMin": 95
     },
     {
       "slug": "dani-daniels",
@@ -100,6 +93,20 @@
       "region": "US",
       "count": 9,
       "avgMin": 29
+    },
+    {
+      "slug": "sayuri-hayama",
+      "name": "Sayuri Hayama",
+      "region": "Japanese / JAV",
+      "count": 9,
+      "avgMin": 112
+    },
+    {
+      "slug": "melody-marks",
+      "name": "Melody Marks",
+      "region": "US",
+      "count": 9,
+      "avgMin": 49
     },
     {
       "slug": "erika-bella",
@@ -116,27 +123,6 @@
       "avgMin": 105
     },
     {
-      "slug": "maria-bellucci",
-      "name": "Maria Bellucci",
-      "region": "European",
-      "count": 9,
-      "avgMin": 98
-    },
-    {
-      "slug": "melody-marks",
-      "name": "Melody Marks",
-      "region": "US",
-      "count": 9,
-      "avgMin": 49
-    },
-    {
-      "slug": "sayuri-hayama",
-      "name": "Sayuri Hayama",
-      "region": "Japanese / JAV",
-      "count": 9,
-      "avgMin": 112
-    },
-    {
       "slug": "simona-valli",
       "name": "Simona Valli",
       "region": "Italian / EU",
@@ -144,25 +130,18 @@
       "avgMin": 94
     },
     {
-      "slug": "cory-chase",
-      "name": "Cory Chase",
-      "region": "US",
-      "count": 8,
-      "avgMin": 37
+      "slug": "maria-bellucci",
+      "name": "Maria Bellucci",
+      "region": "European",
+      "count": 9,
+      "avgMin": 98
     },
     {
-      "slug": "eimi-fukada",
-      "name": "Eimi Fukada",
-      "region": "Japanese / JAV",
-      "count": 8,
-      "avgMin": 130
-    },
-    {
-      "slug": "nacho-vidal",
-      "name": "Nacho Vidal",
-      "region": "Spanish / EU",
-      "count": 8,
-      "avgMin": 36
+      "slug": "angelica-bella",
+      "name": "Angelica Bella",
+      "region": "European",
+      "count": 9,
+      "avgMin": 98
     },
     {
       "slug": "ririko-kinoshita",
@@ -172,39 +151,32 @@
       "avgMin": 135
     },
     {
+      "slug": "eimi-fukada",
+      "name": "Eimi Fukada",
+      "region": "Japanese / JAV",
+      "count": 8,
+      "avgMin": 130
+    },
+    {
+      "slug": "cory-chase",
+      "name": "Cory Chase",
+      "region": "US",
+      "count": 8,
+      "avgMin": 37
+    },
+    {
+      "slug": "nacho-vidal",
+      "name": "Nacho Vidal",
+      "region": "Spanish / EU",
+      "count": 8,
+      "avgMin": 36
+    },
+    {
       "slug": "brandi-love",
       "name": "Brandi Love",
       "region": "US",
       "count": 7,
       "avgMin": 35
-    },
-    {
-      "slug": "brigitte-lahaie",
-      "name": "Brigitte Lahaie",
-      "region": "French / EU",
-      "count": 7,
-      "avgMin": 73
-    },
-    {
-      "slug": "elodie-cherie",
-      "name": "Elodie Cherie",
-      "region": "French / EU",
-      "count": 7,
-      "avgMin": 103
-    },
-    {
-      "slug": "jordi-el-nino-polla",
-      "name": "Jordi El Nino Polla",
-      "region": "Spanish / EU",
-      "count": 7,
-      "avgMin": 17
-    },
-    {
-      "slug": "lena-paul",
-      "name": "Lena Paul",
-      "region": "US",
-      "count": 7,
-      "avgMin": 46
     },
     {
       "slug": "payton-preslee",
@@ -228,6 +200,13 @@
       "avgMin": 212
     },
     {
+      "slug": "lena-paul",
+      "name": "Lena Paul",
+      "region": "US",
+      "count": 7,
+      "avgMin": 46
+    },
+    {
       "slug": "yui-hatano",
       "name": "Yui Hatano",
       "region": "Japanese / JAV",
@@ -235,95 +214,25 @@
       "avgMin": 135
     },
     {
-      "slug": "aj-applegate",
-      "name": "AJ Applegate",
-      "region": "US",
-      "count": 6,
-      "avgMin": 36
+      "slug": "jordi-el-nino-polla",
+      "name": "Jordi El Nino Polla",
+      "region": "Spanish / EU",
+      "count": 7,
+      "avgMin": 17
     },
     {
-      "slug": "anita-rinaldi",
-      "name": "Anita Rinaldi",
-      "region": "European",
-      "count": 6,
-      "avgMin": 102
-    },
-    {
-      "slug": "ariella-ferrera",
-      "name": "Ariella Ferrera",
-      "region": "US / Latina",
-      "count": 6,
-      "avgMin": 24
-    },
-    {
-      "slug": "eliza-ibarra",
-      "name": "Eliza Ibarra",
-      "region": "US / Latina",
-      "count": 6,
-      "avgMin": 41
-    },
-    {
-      "slug": "hana-haruna",
-      "name": "Hana Haruna",
-      "region": "Japanese JAV",
-      "count": 6,
-      "avgMin": 123
-    },
-    {
-      "slug": "karen-kaede",
-      "name": "Karen Kaede",
-      "region": "Japanese / JAV",
-      "count": 6,
-      "avgMin": 148
-    },
-    {
-      "slug": "karen-lancaume",
-      "name": "Karen Lancaume",
+      "slug": "elodie-cherie",
+      "name": "Elodie Cherie",
       "region": "French / EU",
-      "count": 6,
-      "avgMin": 96
+      "count": 7,
+      "avgMin": 103
     },
     {
-      "slug": "lana-rhoades",
-      "name": "Lana Rhoades",
-      "region": "US",
-      "count": 6,
-      "avgMin": 30
-    },
-    {
-      "slug": "momoko-isshiki",
-      "name": "Momoko Isshiki",
-      "region": "Japanese / JAV",
-      "count": 6,
-      "avgMin": 113
-    },
-    {
-      "slug": "monica-orsini",
-      "name": "Monica Orsini",
-      "region": "Italian / EU",
-      "count": 6,
-      "avgMin": 90
-    },
-    {
-      "slug": "raissa-bellini",
-      "name": "Raissa Bellini",
-      "region": "Italian / EU",
-      "count": 6,
-      "avgMin": 29
-    },
-    {
-      "slug": "rei-kimura",
-      "name": "Rei Kimura",
-      "region": "Japanese / JAV",
-      "count": 6,
-      "avgMin": 113
-    },
-    {
-      "slug": "syren-de-mer",
-      "name": "Syren De Mer",
-      "region": "US",
-      "count": 6,
-      "avgMin": 39
+      "slug": "brigitte-lahaie",
+      "name": "Brigitte Lahaie",
+      "region": "French / EU",
+      "count": 7,
+      "avgMin": 73
     },
     {
       "slug": "yumi-kazama",
@@ -333,32 +242,109 @@
       "avgMin": 117
     },
     {
-      "slug": "abigaile-johnson",
-      "name": "Abigaile Johnson",
-      "region": "Czech / EU",
-      "count": 5,
-      "avgMin": 26
-    },
-    {
-      "slug": "ai-sayama",
-      "name": "Ai Sayama",
+      "slug": "rei-kimura",
+      "name": "Rei Kimura",
       "region": "Japanese / JAV",
-      "count": 5,
-      "avgMin": 156
+      "count": 6,
+      "avgMin": 113
     },
     {
-      "slug": "airi-kijima",
-      "name": "Airi Kijima",
+      "slug": "momoko-isshiki",
+      "name": "Momoko Isshiki",
       "region": "Japanese / JAV",
-      "count": 5,
-      "avgMin": 107
+      "count": 6,
+      "avgMin": 113
     },
     {
-      "slug": "anissa-kate",
-      "name": "Anissa Kate",
+      "slug": "hana-haruna",
+      "name": "Hana Haruna",
+      "region": "Japanese JAV",
+      "count": 6,
+      "avgMin": 123
+    },
+    {
+      "slug": "lana-rhoades",
+      "name": "Lana Rhoades",
+      "region": "US",
+      "count": 6,
+      "avgMin": 30
+    },
+    {
+      "slug": "eliza-ibarra",
+      "name": "Eliza Ibarra",
+      "region": "US / Latina",
+      "count": 6,
+      "avgMin": 41
+    },
+    {
+      "slug": "aj-applegate",
+      "name": "AJ Applegate",
+      "region": "US",
+      "count": 6,
+      "avgMin": 36
+    },
+    {
+      "slug": "syren-de-mer",
+      "name": "Syren De Mer",
+      "region": "US",
+      "count": 6,
+      "avgMin": 39
+    },
+    {
+      "slug": "ariella-ferrera",
+      "name": "Ariella Ferrera",
+      "region": "US / Latina",
+      "count": 6,
+      "avgMin": 24
+    },
+    {
+      "slug": "karen-kaede",
+      "name": "Karen Kaede",
+      "region": "Japanese / JAV",
+      "count": 6,
+      "avgMin": 148
+    },
+    {
+      "slug": "monica-orsini",
+      "name": "Monica Orsini",
+      "region": "Italian / EU",
+      "count": 6,
+      "avgMin": 90
+    },
+    {
+      "slug": "karen-lancaume",
+      "name": "Karen Lancaume",
       "region": "French / EU",
+      "count": 6,
+      "avgMin": 96
+    },
+    {
+      "slug": "raissa-bellini",
+      "name": "Raissa Bellini",
+      "region": "Italian / EU",
+      "count": 6,
+      "avgMin": 29
+    },
+    {
+      "slug": "anita-rinaldi",
+      "name": "Anita Rinaldi",
+      "region": "European",
+      "count": 6,
+      "avgMin": 102
+    },
+    {
+      "slug": "ryo-ayumi",
+      "name": "Ryo Ayumi",
+      "region": "Japanese JAV",
       "count": 5,
-      "avgMin": 56
+      "avgMin": 127
+    },
+    {
+      "slug": "miki-mihama",
+      "name": "Miki Mihama",
+      "region": "Japanese JAV",
+      "count": 5,
+      "avgMin": 102
     },
     {
       "slug": "asahi-mizuno",
@@ -368,18 +354,11 @@
       "avgMin": 115
     },
     {
-      "slug": "bridgette-b",
-      "name": "Bridgette B",
-      "region": "Spanish / US",
+      "slug": "kana-morisawa",
+      "name": "Kana Morisawa",
+      "region": "Japanese JAV",
       "count": 5,
-      "avgMin": 34
-    },
-    {
-      "slug": "gina-wild",
-      "name": "Gina Wild",
-      "region": "German / EU",
-      "count": 5,
-      "avgMin": 72
+      "avgMin": 115
     },
     {
       "slug": "kanna-fuji",
@@ -389,11 +368,25 @@
       "avgMin": 132
     },
     {
+      "slug": "ai-sayama",
+      "name": "Ai Sayama",
+      "region": "Japanese / JAV",
+      "count": 5,
+      "avgMin": 156
+    },
+    {
       "slug": "karen-yuzuriha",
       "name": "Karen Yuzuriha",
       "region": "Japanese JAV",
       "count": 5,
       "avgMin": 97
+    },
+    {
+      "slug": "shiori-tsukada",
+      "name": "Shiori Tsukada",
+      "region": "Japanese JAV",
+      "count": 5,
+      "avgMin": 95
     },
     {
       "slug": "lisa-ann",
@@ -403,11 +396,39 @@
       "avgMin": 46
     },
     {
-      "slug": "miki-mihama",
-      "name": "Miki Mihama",
-      "region": "Japanese JAV",
+      "slug": "tsubasa-amami",
+      "name": "Tsubasa Amami",
+      "region": "Japanese / JAV",
       "count": 5,
-      "avgMin": 102
+      "avgMin": 80
+    },
+    {
+      "slug": "sheena-ryder",
+      "name": "Sheena Ryder",
+      "region": "US",
+      "count": 5,
+      "avgMin": 34
+    },
+    {
+      "slug": "bridgette-b",
+      "name": "Bridgette B",
+      "region": "Spanish / US",
+      "count": 5,
+      "avgMin": 34
+    },
+    {
+      "slug": "airi-kijima",
+      "name": "Airi Kijima",
+      "region": "Japanese / JAV",
+      "count": 5,
+      "avgMin": 107
+    },
+    {
+      "slug": "yasmina-khan",
+      "name": "Yasmina Khan",
+      "region": "British / EU",
+      "count": 5,
+      "avgMin": 9
     },
     {
       "slug": "olivia-del-rio",
@@ -424,25 +445,11 @@
       "avgMin": 27
     },
     {
-      "slug": "ryo-ayumi",
-      "name": "Ryo Ayumi",
-      "region": "Japanese JAV",
+      "slug": "abigaile-johnson",
+      "name": "Abigaile Johnson",
+      "region": "Czech / EU",
       "count": 5,
-      "avgMin": 127
-    },
-    {
-      "slug": "sheena-ryder",
-      "name": "Sheena Ryder",
-      "region": "US",
-      "count": 5,
-      "avgMin": 34
-    },
-    {
-      "slug": "shiori-tsukada",
-      "name": "Shiori Tsukada",
-      "region": "Japanese JAV",
-      "count": 5,
-      "avgMin": 95
+      "avgMin": 26
     },
     {
       "slug": "stefania-sartori",
@@ -452,18 +459,207 @@
       "avgMin": 75
     },
     {
-      "slug": "tsubasa-amami",
-      "name": "Tsubasa Amami",
-      "region": "Japanese / JAV",
+      "slug": "anissa-kate",
+      "name": "Anissa Kate",
+      "region": "French / EU",
       "count": 5,
-      "avgMin": 80
+      "avgMin": 56
     },
     {
-      "slug": "yasmina-khan",
-      "name": "Yasmina Khan",
-      "region": "British / EU",
+      "slug": "marilyn-jess",
+      "name": "Marilyn Jess",
+      "region": "French / EU",
       "count": 5,
-      "avgMin": 9
+      "avgMin": 73
+    },
+    {
+      "slug": "gina-wild",
+      "name": "Gina Wild",
+      "region": "German / EU",
+      "count": 5,
+      "avgMin": 72
+    },
+    {
+      "slug": "riley-reid",
+      "name": "Riley Reid",
+      "region": "US",
+      "count": 4,
+      "avgMin": 60
+    },
+    {
+      "slug": "reiko-kobayakawa",
+      "name": "Reiko Kobayakawa",
+      "region": "Japanese / JAV",
+      "count": 4,
+      "avgMin": 123
+    },
+    {
+      "slug": "kana-momonogi",
+      "name": "Kana Momonogi",
+      "region": "Japanese / JAV",
+      "count": 4,
+      "avgMin": 153
+    },
+    {
+      "slug": "summer-day",
+      "name": "Summer Day",
+      "region": "US",
+      "count": 4,
+      "avgMin": 70
+    },
+    {
+      "slug": "lexi-lore",
+      "name": "Lexi Lore",
+      "region": "US",
+      "count": 4,
+      "avgMin": 36
+    },
+    {
+      "slug": "ichika-matsumoto",
+      "name": "Ichika Matsumoto",
+      "region": "Japanese / JAV",
+      "count": 4,
+      "avgMin": 114
+    },
+    {
+      "slug": "gianna-michaels",
+      "name": "Gianna Michaels",
+      "region": "US",
+      "count": 4,
+      "avgMin": 36
+    },
+    {
+      "slug": "alison-tyler",
+      "name": "Alison Tyler",
+      "region": "US",
+      "count": 4,
+      "avgMin": 36
+    },
+    {
+      "slug": "alexis-fawx",
+      "name": "Alexis Fawx",
+      "region": "US",
+      "count": 4,
+      "avgMin": 40
+    },
+    {
+      "slug": "rose-monroe",
+      "name": "Rose Monroe",
+      "region": "US",
+      "count": 4,
+      "avgMin": 27
+    },
+    {
+      "slug": "mia-khalifa",
+      "name": "Mia Khalifa",
+      "region": "US",
+      "count": 4,
+      "avgMin": 24
+    },
+    {
+      "slug": "aoi-tsukasa",
+      "name": "Aoi Tsukasa",
+      "region": "Japanese / JAV",
+      "count": 4,
+      "avgMin": 132
+    },
+    {
+      "slug": "abella-danger",
+      "name": "Abella Danger",
+      "region": "US",
+      "count": 4,
+      "avgMin": 31
+    },
+    {
+      "slug": "sofia-lee",
+      "name": "Sofia Lee",
+      "region": "US",
+      "count": 4,
+      "avgMin": 41
+    },
+    {
+      "slug": "siri-dahl",
+      "name": "Siri Dahl",
+      "region": "US",
+      "count": 4,
+      "avgMin": 15
+    },
+    {
+      "slug": "jennifer-white",
+      "name": "Jennifer White",
+      "region": "US",
+      "count": 4,
+      "avgMin": 45
+    },
+    {
+      "slug": "emily-willis",
+      "name": "Emily Willis",
+      "region": "US",
+      "count": 4,
+      "avgMin": 45
+    },
+    {
+      "slug": "hitomi-tanaka",
+      "name": "Hitomi Tanaka",
+      "region": "Japanese / JAV",
+      "count": 4,
+      "avgMin": 100
+    },
+    {
+      "slug": "vivian-taylor",
+      "name": "Vivian Taylor",
+      "region": "US / EU",
+      "count": 4,
+      "avgMin": 48
+    },
+    {
+      "slug": "julia-ann",
+      "name": "Julia Ann",
+      "region": "US",
+      "count": 4,
+      "avgMin": 31
+    },
+    {
+      "slug": "lela-star",
+      "name": "Lela Star",
+      "region": "US / Latina",
+      "count": 4,
+      "avgMin": 26
+    },
+    {
+      "slug": "london-river",
+      "name": "London River",
+      "region": "US",
+      "count": 4,
+      "avgMin": 46
+    },
+    {
+      "slug": "gia-derza",
+      "name": "Gia Derza",
+      "region": "US",
+      "count": 4,
+      "avgMin": 33
+    },
+    {
+      "slug": "natasha-nice",
+      "name": "Natasha Nice",
+      "region": "French / US",
+      "count": 4,
+      "avgMin": 21
+    },
+    {
+      "slug": "jasmine-jae",
+      "name": "Jasmine Jae",
+      "region": "British / EU",
+      "count": 4,
+      "avgMin": 21
+    },
+    {
+      "slug": "rocco-siffredi",
+      "name": "Rocco Siffredi",
+      "region": "Italian / EU",
+      "count": 4,
+      "avgMin": 42
     }
   ]
 }

@@ -7,8 +7,17 @@
 
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { BASE_URL, SITE_DOMAIN, US_EU_CATEGORIES, formatCategoryName, escapeHtml, createBreadcrumbSchema } from '../lib/schema.js';
-import { renderPageShell } from '../lib/ui-shell.js';
+import {
+  BASE_URL,
+  SITE_DOMAIN,
+  US_EU_CATEGORIES,
+  formatCategoryName,
+  escapeHtml,
+  createWebPageSchema,
+  createBreadcrumbSchema,
+  buildGraphSchema,
+} from '../lib/schema.js';
+import { renderPageShell, renderAccordionFaqsHtml } from '../lib/ui-shell.js';
 
 const ROOT = process.cwd();
 
@@ -31,6 +40,7 @@ const PAGES = [
   {
     file: 'about.html',
     url: '/about',
+    schemaType: 'AboutPage',
     title: 'About LustHub: Fast 18+ 4K & HD Streaming Platform',
     description: `Learn about ${SITE_DOMAIN}, our mobile-first 1080p and 4K streaming architecture, RTA 18+ compliance, and automated US and European curation.`,
     robots: 'index, follow',
@@ -39,7 +49,7 @@ const PAGES = [
       {
         heading: 'Built for Speed, Privacy & Zero-Friction Playback',
         body: `<p>${SITE_DOMAIN} is an edge-cached 18+ adult discovery and streaming platform built for US, UK, Canadian, Australian, European, and global audiences. Every watch page and category hub loads without mandatory accounts, app installs, or software downloads.</p>
-        <p>Our automated indexing and live link verification continuously curate 1080p and 4K releases across 64 global hubs, 175+ long-tail niches, and 8 localized European language portals.</p>`,
+        <p>Our automated indexing and live link verification continuously curate 1080p and 4K releases across 64 global hubs, 220+ long-tail niches, 90+ performer archives, and 8 localized European language portals.</p>`,
       },
       {
         heading: '18+ RTA Compliance & Safety',
@@ -50,25 +60,32 @@ const PAGES = [
   {
     file: 'howto.html',
     url: '/howto',
+    schemaType: 'WebPage',
+    isHowTo: true,
     title: 'How to Watch HD Videos on Mobile & Desktop | LustHub',
     description: `Quick guide to streaming 1080p & 4K videos, using Theater Mode, saving Favorites without login, and keyboard shortcuts on ${SITE_DOMAIN}.`,
     robots: 'index, follow',
     h1: 'How to Watch & Save Videos on LustHub',
     sections: [
       {
-        heading: 'Instant HTML5 Playback (Zero Apps Needed)',
+        heading: 'How Do I Stream 1080p and 4K Videos Without an App?',
         body: `<p>Open any video card and click the play button inside the 16:9 preview frame. Streams adapt automatically to your connection speed in Chrome, Safari, Firefox, and Edge across iOS, Android, and desktop.</p>`,
       },
       {
-        heading: 'Theater Mode, Favorites & Keyboard Shortcuts',
+        heading: 'How Do Theater Mode, Favorites, and Shortcuts Work?',
         body: `<p><strong>Save Favorites Without Signups:</strong> Click the bookmark icon on any card or watch page to store favorites locally in your browser.</p>
         <p><strong>Keyboard Shortcuts:</strong> Press <code>/</code> anywhere to jump to Command Search, <code>T</code> on a watch page to toggle wide Theater Mode, <code>N</code> to jump to the Next Video, and <code>Esc</code> to close search menus.</p>`,
       },
+    ],
+    faqs: [
+      { question: 'Do I need to install an app or player plugin?', answer: `No. Every video on ${SITE_DOMAIN} streams natively in HTML5 on iPhone Safari, Android Chrome, iPad, and desktop browsers.` },
+      { question: 'Where are Saved Favorites and Watch History stored?', answer: 'Strictly inside your own browser localStorage. Clear them anytime with one click on the Saved page.' },
     ],
   },
   {
     file: 'contact.html',
     url: '/contact',
+    schemaType: 'ContactPage',
     title: 'Contact Support & Administration | LustHub',
     description: `Contact ${SITE_DOMAIN} administration for technical support, partnership inquiries, content compliance, or DMCA requests.`,
     robots: 'index, follow',
@@ -121,7 +138,7 @@ const PAGES = [
     file: 'terms.html',
     url: '/terms',
     title: 'Terms of Service & 18+ Age Compliance | LustHub',
-    description: `Terms of service, 18+ adult age requirement, RTA compliance, and acceptable use rules for ${SITE_DOMAIN}.`,
+    description: `Official Terms of Service, strict 18+ adult age policy, RTA-5042 compliance, and zero-signup acceptable use rules for ${SITE_DOMAIN} across the US and EU.`,
     robots: 'index, follow',
     h1: 'Terms of Service',
     sections: [
@@ -140,6 +157,9 @@ const PAGES = [
 async function main() {
   for (const page of PAGES) {
     const canonicalUrl = `${BASE_URL}${page.url}`;
+    const faqHtml = Array.isArray(page.faqs) && page.faqs.length > 0
+      ? `<h2 class="lh-qna-h2">Frequently Asked Playback Questions?</h2>${renderAccordionFaqsHtml(page.faqs)}`
+      : '';
     const bodyHtml = `
         <nav class="lh-breadcrumb" aria-label="Breadcrumb">
           <a href="/">Home</a>
@@ -149,7 +169,42 @@ async function main() {
         <article class="lh-section-card" style="margin-top:0;max-width:900px;">
           <h1 class="lh-page-title" style="margin-bottom:16px;">${escapeHtml(page.h1)}</h1>
           ${page.sections.map(s => `<div style="margin-top:20px;"><h2>${escapeHtml(s.heading)}</h2>${s.body}</div>`).join('\n          ')}
+          ${faqHtml}
         </article>`;
+
+    const graphNodes = [
+      createWebPageSchema({
+        type: page.schemaType || 'WebPage',
+        url: canonicalUrl,
+        name: page.h1,
+        description: page.description,
+        inLanguage: 'en',
+      }),
+      createBreadcrumbSchema([{ name: 'Home', url: '/' }, { name: page.h1, url: page.url }], canonicalUrl),
+    ];
+    if (page.isHowTo) {
+      graphNodes.push({
+        '@type': 'HowTo',
+        'name': 'How to Watch Free 4K and 1080p Videos on LustHub',
+        'description': page.description,
+        'step': [
+          { '@type': 'HowToStep', 'position': 1, 'name': 'Open a category, performer, or video', 'text': 'Browse 64 global hubs, 220+ long-tail niches, or press / to search by performer or JAV code.' },
+          { '@type': 'HowToStep', 'position': 2, 'name': 'Click Play inside the 16:9 frame', 'text': 'Streams start immediately in HTML5 across iPhone, Android, tablet, and desktop without registration.' },
+          { '@type': 'HowToStep', 'position': 3, 'name': 'Use Theater Mode and Saved Favorites', 'text': 'Press T for wide Theater Mode, N for Next Video, or tap Save to bookmark privately in your browser.' },
+        ],
+      });
+    }
+    if (Array.isArray(page.faqs) && page.faqs.length > 0) {
+      graphNodes.push({
+        '@type': 'FAQPage',
+        'inLanguage': 'en',
+        'mainEntity': page.faqs.map(f => ({
+          '@type': 'Question',
+          'name': f.question,
+          'acceptedAnswer': { '@type': 'Answer', 'text': f.answer },
+        })),
+      });
+    }
 
     const html = renderPageShell({
       lang: 'en',
@@ -157,7 +212,7 @@ async function main() {
       description: page.description,
       canonicalUrl: page.file === '404.html' ? null : canonicalUrl,
       robots: page.robots,
-      schemas: [createBreadcrumbSchema([{ name: 'Home', url: '/' }, { name: page.h1, url: page.url }])],
+      schemas: [buildGraphSchema(graphNodes)],
       showHeaderAd: false,
       showBottomAd: false,
       bodyHtml,

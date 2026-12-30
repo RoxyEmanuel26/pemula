@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-28T15:11:52.528Z",
+  "generatedAt": "2026-12-30T17:41:20.115Z",
   "minVideos": 4,
-  "count": 18,
+  "count": 25,
   "studios": [
     {
       "slug": "fc2",
@@ -110,6 +110,48 @@
       "prefix": "SDDE",
       "count": 4,
       "avgMin": 113
+    },
+    {
+      "slug": "hmn",
+      "prefix": "HMN",
+      "count": 3,
+      "avgMin": 144
+    },
+    {
+      "slug": "huntc",
+      "prefix": "HUNTC",
+      "count": 3,
+      "avgMin": 172
+    },
+    {
+      "slug": "jufe",
+      "prefix": "JUFE",
+      "count": 3,
+      "avgMin": 133
+    },
+    {
+      "slug": "jul",
+      "prefix": "JUL",
+      "count": 3,
+      "avgMin": 132
+    },
+    {
+      "slug": "md",
+      "prefix": "MD",
+      "count": 3,
+      "avgMin": 36
+    },
+    {
+      "slug": "pred",
+      "prefix": "PRED",
+      "count": 3,
+      "avgMin": 92
+    },
+    {
+      "slug": "waaa",
+      "prefix": "WAAA",
+      "count": 3,
+      "avgMin": 145
     }
   ]
 }

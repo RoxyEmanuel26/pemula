@@ -417,6 +417,11 @@ img {
   color: var(--text);
   background: var(--bg-elev-2);
 }
+.lh-saved-ctrl.is-active {
+  border-color: var(--accent-border);
+  color: var(--accent-text);
+  background: var(--accent-soft);
+}
 
 .lh-lang-menu {
   position: absolute;
@@ -1163,6 +1168,84 @@ img {
   line-height: 1.65;
   margin-bottom: 12px;
   max-width: 78ch;
+}
+
+.lh-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  margin: 18px 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-ctrl);
+  background: var(--bg);
+}
+
+.lh-metrics-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+  text-align: left;
+}
+
+.lh-metrics-table caption {
+  caption-side: top;
+  text-align: left;
+  padding: 10px 14px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  background: var(--bg-elev-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.lh-metrics-table th,
+.lh-metrics-table td {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+.lh-metrics-table thead th {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.lh-metrics-table tbody th {
+  font-weight: 500;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.lh-metrics-table tbody td {
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.lh-metrics-table tbody td a {
+  color: var(--accent-text);
+  font-weight: 500;
+}
+
+.lh-metrics-table tbody td a:hover {
+  text-decoration: underline;
+}
+
+.lh-metrics-table tbody tr:last-child th,
+.lh-metrics-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.lh-qna-h2 {
+  margin-top: 26px !important;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
 }
 
 .lh-dir-grid {

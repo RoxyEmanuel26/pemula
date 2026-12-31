@@ -1,12 +1,12 @@
 {
-  "generatedAt": "2026-12-30T17:41:20.115Z",
+  "generatedAt": "2026-12-31T13:12:58.582Z",
   "minVideos": 4,
-  "count": 25,
+  "count": 29,
   "studios": [
     {
       "slug": "fc2",
       "prefix": "FC2",
-      "count": 24,
+      "count": 25,
       "avgMin": 68
     },
     {
@@ -14,6 +14,12 @@
       "prefix": "JUR",
       "count": 21,
       "avgMin": 135
+    },
+    {
+      "slug": "adn",
+      "prefix": "ADN",
+      "count": 9,
+      "avgMin": 105
     },
     {
       "slug": "dldss",
@@ -34,15 +40,9 @@
       "avgMin": 123
     },
     {
-      "slug": "adn",
-      "prefix": "ADN",
-      "count": 8,
-      "avgMin": 105
-    },
-    {
       "slug": "atid",
       "prefix": "ATID",
-      "count": 6,
+      "count": 7,
       "avgMin": 114
     },
     {
@@ -70,16 +70,16 @@
       "avgMin": 117
     },
     {
+      "slug": "fsdss",
+      "prefix": "FSDSS",
+      "count": 5,
+      "avgMin": 124
+    },
+    {
       "slug": "cjod",
       "prefix": "CJOD",
       "count": 4,
       "avgMin": 140
-    },
-    {
-      "slug": "fsdss",
-      "prefix": "FSDSS",
-      "count": 4,
-      "avgMin": 124
     },
     {
       "slug": "meyd",
@@ -100,6 +100,12 @@
       "avgMin": 106
     },
     {
+      "slug": "pred",
+      "prefix": "PRED",
+      "count": 4,
+      "avgMin": 99
+    },
+    {
       "slug": "royd",
       "prefix": "ROYD",
       "count": 4,
@@ -112,10 +118,28 @@
       "avgMin": 113
     },
     {
+      "slug": "bban",
+      "prefix": "BBAN",
+      "count": 3,
+      "avgMin": 151
+    },
+    {
+      "slug": "gvg",
+      "prefix": "GVG",
+      "count": 3,
+      "avgMin": 128
+    },
+    {
       "slug": "hmn",
       "prefix": "HMN",
       "count": 3,
       "avgMin": 144
+    },
+    {
+      "slug": "htms",
+      "prefix": "HTMS",
+      "count": 3,
+      "avgMin": 73
     },
     {
       "slug": "huntc",
@@ -142,10 +166,10 @@
       "avgMin": 36
     },
     {
-      "slug": "pred",
-      "prefix": "PRED",
+      "slug": "same",
+      "prefix": "SAME",
       "count": 3,
-      "avgMin": 92
+      "avgMin": 136
     },
     {
       "slug": "waaa",

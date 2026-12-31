@@ -9,7 +9,7 @@ lusthub.my.id provides high-definition streaming of trending adult videos, 4K UH
 <!-- AUTO:SITEMAPS:START -->
 - Master Sitemap Index: https://www.lusthub.my.id/sitemap_index.xml
 - Core Category Sitemap (64 EN Hubs): https://www.lusthub.my.id/sitemap_categories.xml
-- Long-Tail Compound Hub Sitemap (221 US/EU/JAV Niches): https://www.lusthub.my.id/sitemap_compound.xml
+- Long-Tail Compound Hub Sitemap (222 US/EU/JAV Niches): https://www.lusthub.my.id/sitemap_compound.xml
 - European Localized Sitemap (455 DE/FR/ES/IT/NL/PT/PL Hubs): https://www.lusthub.my.id/sitemap_eu_locales.xml
 - Video Sitemap 001: https://www.lusthub.my.id/sitemap_videos_001.xml
 - Video Sitemap 002: https://www.lusthub.my.id/sitemap_videos_002.xml
@@ -18,7 +18,8 @@ lusthub.my.id provides high-definition streaming of trending adult videos, 4K UH
 - Video Sitemap 005: https://www.lusthub.my.id/sitemap_videos_005.xml
 - Video Sitemap 006: https://www.lusthub.my.id/sitemap_videos_006.xml
 - Video Sitemap 007: https://www.lusthub.my.id/sitemap_videos_007.xml
-- Discovery, Performers (94), JAV Studios (25) & Static Pages Sitemap: https://www.lusthub.my.id/sitemap_pages.xml
+- Video Sitemap 008: https://www.lusthub.my.id/sitemap_videos_008.xml
+- Discovery, Performers (99), JAV Studios (29) & Static Pages Sitemap: https://www.lusthub.my.id/sitemap_pages.xml
 - RSS Video Feed: https://www.lusthub.my.id/feed.xml
 - Robots Policy: https://www.lusthub.my.id/robots.txt
 <!-- AUTO:SITEMAPS:END -->

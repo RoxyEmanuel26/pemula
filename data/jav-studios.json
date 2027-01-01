@@ -1,12 +1,12 @@
 {
-  "generatedAt": "2026-12-31T13:12:58.582Z",
+  "generatedAt": "2027-01-01T13:49:25.664Z",
   "minVideos": 4,
   "count": 29,
   "studios": [
     {
       "slug": "fc2",
       "prefix": "FC2",
-      "count": 25,
+      "count": 27,
       "avgMin": 68
     },
     {
@@ -16,16 +16,16 @@
       "avgMin": 135
     },
     {
+      "slug": "dldss",
+      "prefix": "DLDSS",
+      "count": 10,
+      "avgMin": 132
+    },
+    {
       "slug": "adn",
       "prefix": "ADN",
       "count": 9,
       "avgMin": 105
-    },
-    {
-      "slug": "dldss",
-      "prefix": "DLDSS",
-      "count": 9,
-      "avgMin": 130
     },
     {
       "slug": "snis",
@@ -80,6 +80,12 @@
       "prefix": "CJOD",
       "count": 4,
       "avgMin": 140
+    },
+    {
+      "slug": "huntc",
+      "prefix": "HUNTC",
+      "count": 4,
+      "avgMin": 182
     },
     {
       "slug": "meyd",
@@ -140,12 +146,6 @@
       "prefix": "HTMS",
       "count": 3,
       "avgMin": 73
-    },
-    {
-      "slug": "huntc",
-      "prefix": "HUNTC",
-      "count": 3,
-      "avgMin": 172
     },
     {
       "slug": "jufe",
